@@ -64,4 +64,55 @@ public class TicketsController : ControllerBase
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
+
+    [HttpPost("{id}/solution")]
+    public async Task<IActionResult> AddSolution(int id, [FromBody] CreateSolutionDto dto)
+    {
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound("Тикет не найден.");
+
+        if (ticket.Status != "Assigned" && ticket.Status != "Rework")
+            return BadRequest("Решение можно добавить только для тикета в статусе 'Assigned' или 'Rework'.");
+
+        if (string.IsNullOrWhiteSpace(dto.CommitLink) || string.IsNullOrWhiteSpace(dto.Release))
+            return BadRequest("Ссылка на коммит и релиз обязательны.");
+
+        var solution = new Solution
+        {
+            Description = dto.Description,
+            CommitLink = dto.CommitLink,
+            Release = dto.Release,
+            TicketId = id
+        };
+
+        _context.Solutions.Add(solution);
+        ticket.Status = "OnReview"; 
+        await _context.SaveChangesAsync();
+        return Ok(solution);
+    }
+
+    [HttpPost("{id}/review")]
+    public async Task<IActionResult> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
+    {
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound("Тикет не найден.");
+
+        if (ticket.Status != "OnReview")
+            return BadRequest("Проверка возможна только для тикета в статусе 'OnReview'.");
+
+        if (dto.IsAccepted)
+        {
+            ticket.Status = "Closed";
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(dto.Comment))
+                return BadRequest("При возврате на доработку необходимо указать причину.");
+
+            ticket.Status = "Rework";
+        }
+
+        await _context.SaveChangesAsync();
+        return Ok(ticket);
+    }
 }
