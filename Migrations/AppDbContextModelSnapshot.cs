@@ -57,6 +57,9 @@ namespace BugTracker.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AuthorId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CommitLink")
                         .IsRequired()
                         .HasColumnType("text");
@@ -76,6 +79,8 @@ namespace BugTracker.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
 
                     b.HasIndex("TicketId");
 
@@ -100,6 +105,9 @@ namespace BugTracker.Migrations
                     b.Property<string>("Attachments")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("AuthorId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -130,6 +138,9 @@ namespace BugTracker.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ReporterId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Severity")
                         .IsRequired()
                         .HasColumnType("text");
@@ -150,7 +161,11 @@ namespace BugTracker.Migrations
 
                     b.HasIndex("AssigneeId");
 
+                    b.HasIndex("AuthorId");
+
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("ReporterId");
 
                     b.ToTable("Tickets");
                 });
@@ -186,11 +201,17 @@ namespace BugTracker.Migrations
 
             modelBuilder.Entity("BugTracker.Models.Solution", b =>
                 {
+                    b.HasOne("BugTracker.Models.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId");
+
                     b.HasOne("BugTracker.Models.Ticket", "Ticket")
                         .WithMany("Solutions")
                         .HasForeignKey("TicketId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Author");
 
                     b.Navigation("Ticket");
                 });
@@ -201,15 +222,27 @@ namespace BugTracker.Migrations
                         .WithMany()
                         .HasForeignKey("AssigneeId");
 
+                    b.HasOne("BugTracker.Models.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId");
+
                     b.HasOne("BugTracker.Models.Project", "Project")
                         .WithMany("Tickets")
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("BugTracker.Models.User", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterId");
+
                     b.Navigation("Assignee");
 
+                    b.Navigation("Author");
+
                     b.Navigation("Project");
+
+                    b.Navigation("Reporter");
                 });
 
             modelBuilder.Entity("BugTracker.Models.Project", b =>

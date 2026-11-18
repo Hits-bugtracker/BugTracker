@@ -10,4 +10,7 @@ public class Solution
 
     public int TicketId { get; set; }
     public Ticket? Ticket { get; set; }
+
+    public int? AuthorId { get; set; }
+    public User? Author { get; set; }
 }

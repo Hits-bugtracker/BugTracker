@@ -22,6 +22,12 @@ public class Ticket
     public int ProjectId { get; set; }
     public Project? Project { get; set; }
 
+    public int? AuthorId { get; set; }
+    public User? Author { get; set; }
+
+    public int? ReporterId { get; set; }
+    public User? Reporter { get; set; }
+
     public int? AssigneeId { get; set; }
     public User? Assignee { get; set; }
 
