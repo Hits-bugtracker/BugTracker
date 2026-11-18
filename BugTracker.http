@@ -1,0 +1,6 @@
+@BugTracker_HostAddress = http://localhost:5137
+
+GET {{BugTracker_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
