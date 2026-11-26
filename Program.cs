@@ -38,13 +38,19 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-//Data/DbSeedTest тестируем создание пользователей
+//Data/DbSeedTest пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    DbSeeder.Seed(db);
+    try
+    {
+        DbSeeder.Seed(db);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[seed] РїСЂРѕРїСѓС‰РµРЅ: {ex.Message}");
+    }
 }
-
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

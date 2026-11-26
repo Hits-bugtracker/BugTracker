@@ -1,0 +1,45 @@
+.create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.action-panel {
+  border: 1px solid #cdd7ff;
+  background: #f4f6ff;
+}
+
+.action-panel .block__title { color: #2a3797; }
+
+.action-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.action-form .field { gap: 4px; }
+
+.action-form__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.action-form .radio-row {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.action-form .radio-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}

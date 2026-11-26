@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>deck·bugs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/screens.css">
+</head>
+<body>
+
+<div id="login-page" class="login-page" hidden>
+  <div class="login-card">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div>
+      <span class="name">deck<span>·bugs</span></span>
+    </div>
+    <h1>Вход в систему</h1>
+    <p class="login-sub">Управление тикетами проекта</p>
+    <form id="login-form" class="login-form">
+      <div class="field">
+        <label>Email</label>
+        <input type="text" name="email" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label>Пароль</label>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <div id="login-error" class="note err" hidden></div>
+      <button class="btn btn-primary" type="submit">Войти</button>
+    </form>
+    <div class="note" style="margin-top:16px;">
+      <span>Демо: <b>tester@demo.local</b>, <b>dev@demo.local</b>, <b>manager@demo.local</b>. Пароль: <b>1234</b></span>
+    </div>
+  </div>
+</div>
+
+<div id="app-page" class="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div>
+      <span class="name">deck<span>·bugs</span></span>
+    </div>
+    <div class="crumbs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1h3a1 1 0 001-1V10"/></svg>
+      <b id="crumb">Workspace</b>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      <span>Поиск тикетов, проектов…</span>
+      <kbd>⌘K</kbd>
+    </div>
+    <div class="role-switcher" id="role-switcher" hidden></div>
+    <div class="user-actions">
+      <span class="user-pill" id="user-pill"></span>
+      <button class="btn btn-ghost btn-sm" id="logout-btn" type="button">Выйти</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="content" id="main"></main>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+
+</body>
+</html>
