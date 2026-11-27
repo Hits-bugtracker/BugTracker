@@ -1,4 +1,3 @@
-const USE_MOCK = true;
 const API_BASE = "";
 
 const STATUS_LABELS = {
@@ -19,285 +18,7 @@ const PRIORITY_LABELS = { Low: "Низкий", Medium: "Средний", High: "
 const PRIORITY_CLASS = { Low: "low", Medium: "medium", High: "high" };
 const SEVERITY_LABELS = { Low: "Низкая", Medium: "Средняя", High: "Высокая" };
 
-const DEMO_USERS = {
-  "tester@demo.local":  { id: 1, name: "Анна Тестировщик",  role: "Тестировщик",  password: "1234" },
-  "dev@demo.local":     { id: 2, name: "Игорь Разработчик", role: "Разработчик", password: "1234" },
-  "manager@demo.local": { id: 3, name: "Мария Менеджер",    role: "Менеджер",    password: "1234" },
-};
-
-function loadMockDb() {
-  try {
-    const raw = localStorage.getItem("bt_mock_v2");
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  const now = Date.now();
-  const day = 86400000;
-  return {
-    nextTicketId: 109,
-    nextSolutionId: 4,
-    users: [
-      { id: 1, name: "Анна Тестировщик", email: "tester@demo.local", role: "Тестировщик" },
-      { id: 2, name: "Игорь Разработчик", email: "dev@demo.local", role: "Разработчик" },
-      { id: 3, name: "Мария Менеджер", email: "manager@demo.local", role: "Менеджер" },
-      { id: 4, name: "Пётр Петров", email: "petr@demo.local", role: "Разработчик" },
-    ],
-    projects: [
-      { id: 1, name: "Проект Альфа", description: "Основной продукт", isArchived: false, createdAt: new Date(now - 30 * day).toISOString() },
-    ],
-    tickets: [
-      {
-        id: 99,
-        title: "Ошибка при экспорте отчёта",
-        description: "При экспорте в PDF теряются последние строки таблицы.",
-        stepsToReproduce: "1. Открыть отчёт\n2. Нажать Экспорт\n3. Выбрать PDF",
-        expectedResult: "Полный отчёт в PDF",
-        actualResult: "Обрезанный отчёт",
-        environment: "Chrome 120, Windows 11",
-        attachments: "",
-        severity: "High",
-        priority: "High",
-        priorityReason: "Критично для бухгалтерии",
-        deadline: new Date(now - 5 * day).toISOString(),
-        status: "Closed",
-        createdAt: new Date(now - 20 * day).toISOString(),
-        projectId: 1, authorId: 2, reporterId: 1, assigneeId: 2,
-      },
-      {
-        id: 105,
-        title: "Опечатка в меню «Настройки»",
-        description: "В меню написано «Настроки» вместо «Настройки».",
-        stepsToReproduce: "1. Открыть меню\n2. Посмотреть пункт",
-        expectedResult: "«Настройки»",
-        actualResult: "«Настроки»",
-        environment: "Chrome 120",
-        attachments: "",
-        severity: "Low",
-        priority: "Medium",
-        priorityReason: "Косметика, но заметно",
-        deadline: new Date(now + 2 * day).toISOString(),
-        status: "OnReview",
-        createdAt: new Date(now - 3 * day).toISOString(),
-        projectId: 1, authorId: 2, reporterId: 1, assigneeId: 2,
-      },
-      {
-        id: 106,
-        title: "Не работает drag-and-drop в списке задач",
-        description: "Нельзя перетащить задачу между колонками.",
-        stepsToReproduce: "1. Открыть Kanban\n2. Попробовать перетащить",
-        expectedResult: "Задача перемещается",
-        actualResult: "Ничего не происходит",
-        environment: "Firefox 121",
-        attachments: "",
-        severity: "High",
-        priority: "High",
-        priorityReason: "Блокирует работу команды",
-        deadline: new Date(now + 1 * day).toISOString(),
-        status: "Assigned",
-        createdAt: new Date(now - 2 * day).toISOString(),
-        projectId: 1, authorId: null, reporterId: 1, assigneeId: 2,
-      },
-      {
-        id: 107,
-        title: "Медленная загрузка главной страницы",
-        description: "Главная грузится больше 5 секунд.",
-        stepsToReproduce: "1. Открыть /\n2. Замерить",
-        expectedResult: "Меньше 2 сек",
-        actualResult: "5+ сек",
-        environment: "Все браузеры",
-        attachments: "",
-        severity: "Medium",
-        priority: "",
-        priorityReason: "",
-        deadline: null,
-        status: "Created",
-        createdAt: new Date(now - 1 * day).toISOString(),
-        projectId: 1, authorId: null, reporterId: 1, assigneeId: null,
-      },
-      {
-        id: 108,
-        title: "Кракозябры в PDF-экспорте",
-        description: "Кириллица отображается как ромбики.",
-        stepsToReproduce: "1. Экспорт\n2. Открыть PDF",
-        expectedResult: "Кириллица читается",
-        actualResult: "Кракозябры",
-        environment: "Adobe Reader",
-        attachments: "",
-        severity: "Medium",
-        priority: "Medium",
-        priorityReason: "Влияет на пользователей",
-        deadline: new Date(now + 3 * day).toISOString(),
-        status: "Rework",
-        createdAt: new Date(now - 4 * day).toISOString(),
-        projectId: 1, authorId: 2, reporterId: 1, assigneeId: 2,
-      },
-    ],
-    solutions: [
-      {
-        id: 1, ticketId: 99,
-        description: "Добавил пагинацию при рендере таблицы.",
-        commitLink: "abc1234", release: "v0.9.0",
-        createdAt: new Date(now - 10 * day).toISOString(),
-        authorId: 2,
-      },
-      {
-        id: 2, ticketId: 105,
-        description: "Исправил написание в меню.",
-        commitLink: "def5678", release: "v0.9.2",
-        createdAt: new Date(now - 1 * day).toISOString(),
-        authorId: 2,
-      },
-      {
-        id: 3, ticketId: 108,
-        description: "Встроил шрифт с кириллицей.",
-        commitLink: "ghi9012", release: "v0.9.1",
-        createdAt: new Date(now - 2 * day).toISOString(),
-        authorId: 4,
-      },
-    ],
-  };
-}
-
-let mockDb = loadMockDb();
-function saveMockDb() { localStorage.setItem("bt_mock_v2", JSON.stringify(mockDb)); }
-
-function enrichTicket(t) {
-  const byId = id => mockDb.users.find(u => u.id === id) || null;
-  return {
-    ...t,
-    project: mockDb.projects.find(p => p.id === t.projectId) || null,
-    author: t.authorId ? byId(t.authorId) : null,
-    reporter: t.reporterId ? byId(t.reporterId) : null,
-    assignee: t.assigneeId ? byId(t.assigneeId) : null,
-    solutions: mockDb.solutions.filter(s => s.ticketId === t.id).map(s => ({
-      ...s, author: s.authorId ? byId(s.authorId) : null,
-    })),
-  };
-}
-
-function jsonResp(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-async function mockFetch(input, init = {}) {
-  const url = typeof input === "string" ? input : input.url;
-  const method = (init.method || "GET").toUpperCase();
-  const body = init.body ? JSON.parse(init.body) : null;
-  const u = new URL(url, location.origin);
-  const path = u.pathname;
-
-  if (path === "/api/auth/login" && method === "POST") {
-    const d = DEMO_USERS[body.email];
-    if (!d || d.password !== body.password) {
-      return jsonResp({ message: "Неверный email или пароль" }, 401);
-    }
-    return jsonResp({
-      token: "mock-token-" + d.id,
-      userId: d.id, name: d.name, email: body.email, role: d.role,
-    });
-  }
-
-  if (path === "/api/Projects" && method === "GET") return jsonResp(mockDb.projects);
-  if (path === "/api/Projects" && method === "POST") {
-    const p = { id: mockDb.projects.length + 1, name: body.name, description: body.description || "", isArchived: false, createdAt: new Date().toISOString() };
-    mockDb.projects.push(p);
-    saveMockDb();
-    return jsonResp(p, 201);
-  }
-
-  if (path === "/api/Users" && method === "GET") {
-    const role = u.searchParams.get("role");
-    return jsonResp(mockDb.users.filter(x => !role || x.role === role));
-  }
-
-  if (path === "/api/Tickets" && method === "GET") {
-    const status = u.searchParams.get("status");
-    let list = mockDb.tickets;
-    if (status) list = list.filter(t => t.status === status);
-    return jsonResp(list.slice().sort((a, b) => b.id - a.id).map(enrichTicket));
-  }
-
-  let m = path.match(/^\/api\/Tickets\/(\d+)$/);
-  if (m && method === "GET") {
-    const t = mockDb.tickets.find(x => x.id === Number(m[1]));
-    return t ? jsonResp(enrichTicket(t)) : jsonResp({ message: "Не найден" }, 404);
-  }
-
-  if (path === "/api/Tickets" && method === "POST") {
-    const t = {
-      id: mockDb.nextTicketId++,
-      title: body.title,
-      description: body.description,
-      stepsToReproduce: body.stepsToReproduce || "",
-      expectedResult: body.expectedResult || "",
-      actualResult: body.actualResult || "",
-      environment: body.environment || "",
-      attachments: "",
-      severity: body.severity || "Low",
-      priority: body.priority || "",
-      priorityReason: "",
-      deadline: null,
-      status: "Created",
-      createdAt: new Date().toISOString(),
-      projectId: body.projectId,
-      authorId: null,
-      reporterId: state.user?.userId || null,
-      assigneeId: null,
-    };
-    mockDb.tickets.push(t);
-    saveMockDb();
-    return jsonResp(t);
-  }
-
-  m = path.match(/^\/api\/Tickets\/(\d+)\/plan$/);
-  if (m && method === "PUT") {
-    const t = mockDb.tickets.find(x => x.id === Number(m[1]));
-    if (!t) return jsonResp({ message: "Не найден" }, 404);
-    Object.assign(t, {
-      priority: body.priority,
-      priorityReason: body.priorityReason,
-      deadline: body.deadline,
-      assigneeId: body.assigneeId,
-      status: "Assigned",
-    });
-    saveMockDb();
-    return jsonResp(t);
-  }
-
-  m = path.match(/^\/api\/Tickets\/(\d+)\/solution$/);
-  if (m && method === "POST") {
-    const t = mockDb.tickets.find(x => x.id === Number(m[1]));
-    if (!t) return jsonResp({ message: "Не найден" }, 404);
-    const s = {
-      id: mockDb.nextSolutionId++,
-      ticketId: t.id,
-      description: body.description || "",
-      commitLink: body.commitLink,
-      release: body.release,
-      createdAt: new Date().toISOString(),
-      authorId: state.user?.userId || null,
-    };
-    mockDb.solutions.push(s);
-    t.status = "OnReview";
-    saveMockDb();
-    return jsonResp(s);
-  }
-
-  m = path.match(/^\/api\/Tickets\/(\d+)\/review$/);
-  if (m && method === "POST") {
-    const t = mockDb.tickets.find(x => x.id === Number(m[1]));
-    if (!t) return jsonResp({ message: "Не найден" }, 404);
-    t.status = body.isAccepted ? "Closed" : "Rework";
-    saveMockDb();
-    return jsonResp(t);
-  }
-
-  return new Response("Not found", { status: 404 });
-}
-
-if (USE_MOCK) window.fetch = mockFetch;
+try { localStorage.removeItem("bt_mock_v2"); } catch {}
 
 const state = {
   token: localStorage.getItem("bt_token") || null,
@@ -339,18 +60,38 @@ const statusEl = s =>
 const prioEl = p =>
   p ? `<span class="prio ${PRIORITY_CLASS[p] || ""}">${esc(PRIORITY_LABELS[p] || p)}</span>` : `<span class="muted" style="color:var(--ink-4);">—</span>`;
 
+function networkErrorMessage(err) {
+  const msg = String(err?.message || err || "");
+  if (err?.name === "AbortError" || /aborted|timeout|timed out/i.test(msg)) {
+    return "Превышено время ожидания. Сервер не отвечают проверьте соединение.";
+  }
+  if (err?.name === "TypeError" || /Failed to fetch|NetworkError|Load failed|network/i.test(msg)) {
+    return "Нет связи с API или базой данных. Убедитесь, что сервер запущен и Azure Postgres доступен.";
+  }
+  return msg || "Ошибка сети";
+}
+
 async function api(path, opts = {}) {
   const { skipAuth, ...rest } = opts;
   const headers = { ...(rest.headers || {}) };
   if (!skipAuth && state.token) headers["Authorization"] = `Bearer ${state.token}`;
   if (rest.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
 
-  const res = await fetch(`${API_BASE}${path}`, { ...rest, headers });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...rest, headers });
+  } catch (err) {
+    throw new Error(networkErrorMessage(err));
+  }
 
   if (res.status === 401 && !skipAuth) {
     clearSession();
     showLogin();
     throw new Error("Сессия истекла");
+  }
+
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new Error("Сервер временно недоступен");
   }
 
   const text = await res.text();
@@ -373,7 +114,6 @@ const $main = document.getElementById("main");
 const $sidebar = document.getElementById("sidebar");
 const $crumb = document.getElementById("crumb");
 const $userPill = document.getElementById("user-pill");
-const $roleSwitcher = document.getElementById("role-switcher");
 const $loginForm = document.getElementById("login-form");
 const $loginError = document.getElementById("login-error");
 const $logoutBtn = document.getElementById("logout-btn");
@@ -411,27 +151,6 @@ function renderNav() {
     }).join("");
 }
 
-function renderRoleSwitcher() {
-  if (!USE_MOCK) return;
-  $roleSwitcher.hidden = false;
-  const roles = ["Тестировщик", "Разработчик", "Менеджер"];
-  $roleSwitcher.innerHTML = roles.map(r =>
-    `<button data-role="${r}" class="${state.user?.role === r ? "active" : ""}">${r}</button>`
-  ).join("");
-  $roleSwitcher.querySelectorAll("button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const role = btn.dataset.role;
-      const demo = Object.values(DEMO_USERS).find(d => d.role === role);
-      if (!demo) return;
-      saveSession("mock-token-" + demo.id, {
-        userId: demo.id, name: demo.name, email: "demo@" + role + ".local", role,
-      });
-      location.hash = "";
-      showApp();
-    });
-  });
-}
-
 function showLogin() {
   $appPage.hidden = true;
   $loginPage.hidden = false;
@@ -444,7 +163,6 @@ function showApp() {
   $appPage.hidden = false;
   $userPill.textContent = `${state.user.name} · ${state.user.role}`;
   renderNav();
-  renderRoleSwitcher();
   if (!location.hash) {
     const role = state.user.role;
     location.hash = role === "Тестировщик" ? "#/new"

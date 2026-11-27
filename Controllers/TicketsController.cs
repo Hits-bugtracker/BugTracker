@@ -17,6 +17,40 @@ public class TicketsController : ControllerBase
         _context = context;
     }
 
+    [HttpGet]
+    public async Task<IActionResult> GetTickets([FromQuery] string? status)
+    {
+        var query = _context.Tickets
+            .Include(t => t.Project)
+            .Include(t => t.Assignee)
+            .Include(t => t.Solutions)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(t => t.Status == status);
+
+        var tickets = await query
+            .OrderByDescending(t => t.Id)
+            .ToListAsync();
+
+        return Ok(tickets);
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetTicket(int id)
+    {
+        var ticket = await _context.Tickets
+            .Include(t => t.Project)
+            .Include(t => t.Assignee)
+            .Include(t => t.Solutions)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (ticket == null)
+            return NotFound("Тикет не найден.");
+
+        return Ok(ticket);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateTicket([FromBody] CreateTicketDto dto)
     {
