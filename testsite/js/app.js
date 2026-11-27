@@ -3,6 +3,7 @@ const API_BASE = "";
 const STATUS_LABELS = {
   Created: "Создан",
   Assigned: "Назначен",
+  InProgress: "В работе",
   OnReview: "На проверке",
   Rework: "На доработке",
   Closed: "Закрыт",
@@ -10,12 +11,25 @@ const STATUS_LABELS = {
 const STATUS_CLASS = {
   Created: "created",
   Assigned: "assigned",
+  InProgress: "assigned",
   OnReview: "review",
   Rework: "rework",
   Closed: "closed",
 };
-const PRIORITY_LABELS = { Low: "Низкий", Medium: "Средний", High: "Высокий" };
-const PRIORITY_CLASS = { Low: "low", Medium: "medium", High: "high" };
+const PRIORITY_LABELS = {
+  Low: "Низкий",
+  Normal: "Обычный",
+  Medium: "Обычный",
+  High: "Высокий",
+  Urgent: "Срочный",
+};
+const PRIORITY_CLASS = {
+  Low: "low",
+  Normal: "medium",
+  Medium: "medium",
+  High: "high",
+  Urgent: "high",
+};
 const SEVERITY_LABELS = { Low: "Низкая", Medium: "Средняя", High: "Высокая" };
 
 try { localStorage.removeItem("bt_mock_v2"); } catch {}
@@ -186,7 +200,7 @@ async function renderRoute() {
   if (path === "/review") return renderList({ status: "OnReview", title: "Проверить решение бага", crumb: "Проверить решение" });
   if (path === "/closed") return renderList({ status: "Closed", title: "Реестр закрытых", crumb: "Реестр закрытых" });
   if (path === "/planning") return renderList({ status: "Created", title: "Планирование", crumb: "Планирование" });
-  if (path === "/work") return renderList({ status: "Assigned", title: "В работе", crumb: "В работе" });
+  if (path === "/work") return renderList({ status: "Assigned,InProgress", title: "В работе", crumb: "В работе" });
   if (path === "/rework") return renderList({ status: "Rework", title: "На доработке", crumb: "Доработка" });
   if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Тикеты" });
 
@@ -317,8 +331,9 @@ async function renderCreate() {
                 <label>Приоритет</label>
                 <div class="prio-pick">
                   <label><input type="radio" name="priority" value="Low"><span>Низкий</span></label>
-                  <label><input type="radio" name="priority" value="Medium" checked><span>Средний</span></label>
+                  <label><input type="radio" name="priority" value="Normal" checked><span>Обычный</span></label>
                   <label><input type="radio" name="priority" value="High"><span>Высокий</span></label>
+                  <label><input type="radio" name="priority" value="Urgent"><span>Срочный</span></label>
                 </div>
               </div>
             </div>
@@ -416,7 +431,8 @@ async function renderDetail(id) {
         <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
         <div class="k">Приоритет</div><div class="v">${prioEl(t.priority)}</div>
         <div class="k">Критичность</div><div class="v">${esc(SEVERITY_LABELS[t.severity] || t.severity || "—")}</div>
-        <div class="k">Репортёр</div><div class="v">${esc(t.reporter?.name || "—")}</div>
+        <div class="k">Автор</div><div class="v">${esc(t.author?.name || "—")}</div>
+        <div class="k">Назначил</div><div class="v">${esc(t.assigner?.name || "—")}</div>
         <div class="k">Исполнитель</div><div class="v">${esc(t.assignee?.name || "—")}</div>
         <div class="k">Дедлайн</div><div class="v">${fmtDate(t.deadline)}</div>
         <div class="k">Создан</div><div class="v">${fmtDate(t.createdAt)}</div>
@@ -453,8 +469,8 @@ async function renderDetail(id) {
   let actionHtml = "";
   if (role === "Менеджер" && t.status === "Created") {
     actionHtml = `<div id="action-slot">${planCard(t)}</div>`;
-  } else if (role === "Разработчик" && (t.status === "Assigned" || t.status === "Rework")) {
-    actionHtml = `<div id="action-slot">${solutionCard(t)}</div>`;
+  } else if (role === "Разработчик" && (t.status === "Assigned" || t.status === "InProgress" || t.status === "Rework")) {
+    actionHtml = `<div id="action-slot">${t.status === "Assigned" ? startWorkCard(t) : ""}${solutionCard(t)}</div>`;
   } else if (role === "Тестировщик" && t.status === "OnReview") {
     actionHtml = `<div id="action-slot" class="grid-2">${reviewCards(t)}</div>`;
   }
@@ -483,7 +499,10 @@ async function renderDetail(id) {
   const slot = $main.querySelector("#action-slot");
   if (slot) {
     if (role === "Менеджер") attachPlan(slot, t);
-    else if (role === "Разработчик") attachSolution(slot, t);
+    else if (role === "Разработчик") {
+      attachStartWork(slot, t);
+      attachSolution(slot, t);
+    }
     else if (role === "Тестировщик") attachReview(slot, t);
   }
 }
@@ -497,8 +516,9 @@ function planCard(t) {
           <label>Приоритет <span class="req">*</span></label>
           <select name="priority" required>
             <option value="Low">Низкий</option>
-            <option value="Medium" selected>Средний</option>
+            <option value="Normal" selected>Обычный</option>
             <option value="High">Высокий</option>
+            <option value="Urgent">Срочный</option>
           </select>
         </div>
         <div class="field">
@@ -564,6 +584,34 @@ async function attachPlan(slot, t) {
       statusBox.className = "note err";
       statusBox.textContent = "Ошибка: " + err.message;
       btn.disabled = false; btn.textContent = "Назначить";
+    }
+  });
+}
+
+function startWorkCard(t) {
+  return `
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-head"><h3>Взять в работу</h3><span class="meta">${fmtId(t.id)}</span></div>
+      <p class="sub" style="margin:0 0 12px;">Статус сменится: Назначен → В работе</p>
+      <button class="btn btn-primary" type="button" id="start-work-btn">Начать работу</button>
+      <div id="start-status" class="note" hidden style="margin-top:12px;"></div>
+    </div>`;
+}
+
+function attachStartWork(slot, t) {
+  const btn = slot.querySelector("#start-work-btn");
+  const statusBox = slot.querySelector("#start-status");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.textContent = "Сохранение…";
+    try {
+      await api(`/api/Tickets/${t.id}/start`, { method: "POST" });
+      await renderDetail(t.id);
+    } catch (err) {
+      statusBox.hidden = false;
+      statusBox.className = "note err";
+      statusBox.textContent = "Ошибка: " + err.message;
+      btn.disabled = false; btn.textContent = "Начать работу";
     }
   });
 }

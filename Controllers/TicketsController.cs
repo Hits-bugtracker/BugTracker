@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
 using BugTracker.Models;
@@ -10,6 +11,11 @@ namespace BugTracker.Controllers;
 [ApiController]
 public class TicketsController : ControllerBase
 {
+    private static readonly HashSet<string> Priorities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Low", "Normal", "High", "Urgent", "Medium" // Medium = legacy alias for Normal
+    };
+
     private readonly AppDbContext _context;
 
     public TicketsController(AppDbContext context)
@@ -17,17 +23,30 @@ public class TicketsController : ControllerBase
         _context = context;
     }
 
+    private int? CurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(raw, out var id) ? id : null;
+    }
+
+    private IQueryable<Ticket> TicketQuery() =>
+        _context.Tickets
+            .Include(t => t.Project)
+            .Include(t => t.Author)
+            .Include(t => t.Assigner)
+            .Include(t => t.Assignee)
+            .Include(t => t.Solutions).ThenInclude(s => s.Author);
+
     [HttpGet]
     public async Task<IActionResult> GetTickets([FromQuery] string? status)
     {
-        var query = _context.Tickets
-            .Include(t => t.Project)
-            .Include(t => t.Assignee)
-            .Include(t => t.Solutions)
-            .AsQueryable();
+        var query = TicketQuery().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status))
-            query = query.Where(t => t.Status == status);
+        {
+            var statuses = status.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            query = query.Where(t => statuses.Contains(t.Status));
+        }
 
         var tickets = await query
             .OrderByDescending(t => t.Id)
@@ -39,12 +58,7 @@ public class TicketsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetTicket(int id)
     {
-        var ticket = await _context.Tickets
-            .Include(t => t.Project)
-            .Include(t => t.Assignee)
-            .Include(t => t.Solutions)
-            .FirstOrDefaultAsync(t => t.Id == id);
-
+        var ticket = await TicketQuery().FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null)
             return NotFound("Тикет не найден.");
 
@@ -68,8 +82,12 @@ public class TicketsController : ControllerBase
             Environment = dto.Environment,
             Severity = dto.Severity,
             ProjectId = dto.ProjectId,
-            Status = "Created" 
+            Status = "Created",
+            AuthorId = CurrentUserId()
         };
+
+        if (!string.IsNullOrWhiteSpace(dto.Priority) && Priorities.Contains(dto.Priority))
+            ticket.Priority = NormalizePriority(dto.Priority);
 
         _context.Tickets.Add(ticket);
         await _context.SaveChangesAsync();
@@ -89,12 +107,34 @@ public class TicketsController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.PriorityReason))
             return BadRequest("Основание приоритета обязательно для заполнения.");
 
-        ticket.Priority = dto.Priority;
+        if (!Priorities.Contains(dto.Priority))
+            return BadRequest("Приоритет: Low, Normal, High или Urgent.");
+
+        var assigneeExists = await _context.Users.AnyAsync(u => u.Id == dto.AssigneeId && u.Role == "Разработчик");
+        if (!assigneeExists)
+            return BadRequest("Исполнитель должен быть пользователем с ролью Разработчик.");
+
+        ticket.Priority = NormalizePriority(dto.Priority);
         ticket.PriorityReason = dto.PriorityReason;
         ticket.Deadline = dto.Deadline;
         ticket.AssigneeId = dto.AssigneeId;
+        ticket.AssignerId = CurrentUserId();
         ticket.Status = "Assigned";
 
+        await _context.SaveChangesAsync();
+        return Ok(ticket);
+    }
+
+    [HttpPost("{id}/start")]
+    public async Task<IActionResult> StartTicket(int id)
+    {
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound("Тикет не найден.");
+
+        if (ticket.Status != "Assigned")
+            return BadRequest("В работу можно взять только тикет в статусе Assigned.");
+
+        ticket.Status = "InProgress";
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
@@ -105,8 +145,8 @@ public class TicketsController : ControllerBase
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
 
-        if (ticket.Status != "Assigned" && ticket.Status != "Rework")
-            return BadRequest("Решение можно добавить только для тикета в статусе 'Assigned' или 'Rework'.");
+        if (ticket.Status is not ("Assigned" or "InProgress" or "Rework"))
+            return BadRequest("Решение можно добавить только для тикета в статусе Assigned, InProgress или Rework.");
 
         if (string.IsNullOrWhiteSpace(dto.CommitLink) || string.IsNullOrWhiteSpace(dto.Release))
             return BadRequest("Ссылка на коммит и релиз обязательны.");
@@ -116,11 +156,12 @@ public class TicketsController : ControllerBase
             Description = dto.Description,
             CommitLink = dto.CommitLink,
             Release = dto.Release,
-            TicketId = id
+            TicketId = id,
+            AuthorId = CurrentUserId()
         };
 
         _context.Solutions.Add(solution);
-        ticket.Status = "OnReview"; 
+        ticket.Status = "OnReview";
         await _context.SaveChangesAsync();
         return Ok(solution);
     }
@@ -132,7 +173,7 @@ public class TicketsController : ControllerBase
         if (ticket == null) return NotFound("Тикет не найден.");
 
         if (ticket.Status != "OnReview")
-            return BadRequest("Проверка возможна только для тикета в статусе 'OnReview'.");
+            return BadRequest("Проверка возможна только для тикета в статусе OnReview.");
 
         if (dto.IsAccepted)
         {
@@ -149,4 +190,7 @@ public class TicketsController : ControllerBase
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
+
+    private static string NormalizePriority(string priority) =>
+        priority.Equals("Medium", StringComparison.OrdinalIgnoreCase) ? "Normal" : priority;
 }

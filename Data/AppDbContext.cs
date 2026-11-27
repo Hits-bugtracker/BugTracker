@@ -11,4 +11,35 @@ public class AppDbContext : DbContext
     public DbSet<Project> Projects { get; set; }
     public DbSet<Ticket> Tickets { get; set; }
     public DbSet<Solution> Solutions { get; set; }
+    public DbSet<ProjectMember> ProjectMembers { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ProjectMember>(e =>
+        {
+            e.HasKey(x => new { x.ProjectId, x.UserId });
+            e.HasOne(x => x.Project).WithMany(p => p.Members).HasForeignKey(x => x.ProjectId);
+            e.HasOne(x => x.User).WithMany(u => u.ProjectMemberships).HasForeignKey(x => x.UserId);
+        });
+
+        modelBuilder.Entity<Ticket>(e =>
+        {
+            e.HasOne(t => t.Author).WithMany().HasForeignKey(t => t.AuthorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(t => t.Assigner).WithMany().HasForeignKey(t => t.AssignerId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(t => t.Assignee).WithMany().HasForeignKey(t => t.AssigneeId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(t => t.Project).WithMany(p => p.Tickets).HasForeignKey(t => t.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Solution>(e =>
+        {
+            e.HasOne(s => s.Author).WithMany().HasForeignKey(s => s.AuthorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(s => s.Ticket).WithMany(t => t.Solutions).HasForeignKey(s => s.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
 }

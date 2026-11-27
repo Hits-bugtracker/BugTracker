@@ -9,25 +9,30 @@ public class Ticket
     public string ExpectedResult { get; set; } = string.Empty;
     public string ActualResult { get; set; } = string.Empty;
     public string Environment { get; set; } = string.Empty;
-    public string Attachments { get; set; } = string.Empty; 
+    public string Attachments { get; set; } = string.Empty;
 
     public string Severity { get; set; } = string.Empty;
+    /// <summary>Low | Normal | High | Urgent (Cacoo: Низкий/Обычный/Высокий/Срочный)</summary>
     public string Priority { get; set; } = string.Empty;
-    public string PriorityReason { get; set; } = string.Empty; 
-    public DateTime? Deadline { get; set; } 
+    public string PriorityReason { get; set; } = string.Empty;
+    public DateTime? Deadline { get; set; }
 
+    /// <summary>Created | Assigned | InProgress | OnReview | Rework | Closed</summary>
     public string Status { get; set; } = "Created";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public int ProjectId { get; set; }
     public Project? Project { get; set; }
 
+    /// <summary>автор — кто создал тикет (1)</summary>
     public int? AuthorId { get; set; }
     public User? Author { get; set; }
 
-    public int? ReporterId { get; set; }
-    public User? Reporter { get; set; }
+    /// <summary>автор назначений — менеджер, назначивший исполнителя (0..1)</summary>
+    public int? AssignerId { get; set; }
+    public User? Assigner { get; set; }
 
+    /// <summary>исполнитель (0..1)</summary>
     public int? AssigneeId { get; set; }
     public User? Assignee { get; set; }
 

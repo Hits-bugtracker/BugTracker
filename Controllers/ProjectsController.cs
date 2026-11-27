@@ -19,7 +19,10 @@ public class ProjectsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Project>>> GetProjects()
     {
-        return await _context.Projects.ToListAsync();
+        return await _context.Projects
+            .Include(p => p.Members).ThenInclude(m => m.User)
+            .OrderBy(p => p.Name)
+            .ToListAsync();
     }
 
     [HttpPost]
@@ -27,7 +30,34 @@ public class ProjectsController : ControllerBase
     {
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
-
         return CreatedAtAction(nameof(GetProjects), new { id = project.Id }, project);
+    }
+
+    [HttpPost("{id:int}/members/{userId:int}")]
+    public async Task<IActionResult> AddMember(int id, int userId)
+    {
+        var project = await _context.Projects.FindAsync(id);
+        if (project == null) return NotFound("Проект не найден.");
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user == null) return NotFound("Пользователь не найден.");
+
+        var exists = await _context.ProjectMembers.AnyAsync(m => m.ProjectId == id && m.UserId == userId);
+        if (exists) return Conflict("Пользователь уже участник проекта.");
+
+        _context.ProjectMembers.Add(new ProjectMember { ProjectId = id, UserId = userId });
+        await _context.SaveChangesAsync();
+        return Ok(new { projectId = id, userId });
+    }
+
+    [HttpDelete("{id:int}/members/{userId:int}")]
+    public async Task<IActionResult> RemoveMember(int id, int userId)
+    {
+        var member = await _context.ProjectMembers.FindAsync(id, userId);
+        if (member == null) return NotFound("Участник не найден.");
+
+        _context.ProjectMembers.Remove(member);
+        await _context.SaveChangesAsync();
+        return NoContent();
     }
 }
