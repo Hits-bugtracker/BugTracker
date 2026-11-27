@@ -37,4 +37,5 @@ public class Ticket
     public User? Assignee { get; set; }
 
     public List<Solution> Solutions { get; set; } = new();
+    public List<TicketAuditLog> AuditLogs { get; set; } = new();
 }

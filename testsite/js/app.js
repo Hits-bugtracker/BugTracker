@@ -31,6 +31,14 @@ const PRIORITY_CLASS = {
   Urgent: "high",
 };
 const SEVERITY_LABELS = { Low: "Низкая", Medium: "Средняя", High: "Высокая" };
+const AUDIT_LABELS = {
+  Created: "Создан",
+  Assigned: "Назначен",
+  Started: "В работе",
+  SolutionSubmitted: "Решение отправлено",
+  Closed: "Закрыт",
+  Reworked: "На доработку",
+};
 
 try { localStorage.removeItem("bt_mock_v2"); } catch {}
 
@@ -101,11 +109,15 @@ async function api(path, opts = {}) {
   if (res.status === 401 && !skipAuth) {
     clearSession();
     showLogin();
-    throw new Error("Сессия истекла");
+    throw new Error("Сессия истекла — войдите снова");
+  }
+
+  if (res.status === 403) {
+    throw new Error("Недостаточно прав для этого действия");
   }
 
   if (res.status === 502 || res.status === 503 || res.status === 504) {
-    throw new Error("Сервер временно недоступен");
+    throw new Error("Сервер временно недоступен (возможно, база данных не отвечает). Попробуйте позже.");
   }
 
   const text = await res.text();
@@ -466,6 +478,25 @@ async function renderDetail(id) {
         </div>`).join("")}
     </div>` : "";
 
+  const audits = t.auditLogs || [];
+  const auditCard = `
+    <div class="card">
+      <div class="card-head"><h3>История действий</h3><span class="meta">${audits.length}</span></div>
+      ${audits.length
+        ? audits.map(a => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--line, #e5e5e5);">
+            <div class="meta-row" style="font-size:11.5px;color:var(--ink-3);margin-bottom:4px;">
+              <b style="color:var(--ink);">${esc(AUDIT_LABELS[a.action] || a.action)}</b>
+              <span>·</span>
+              <span>${esc(a.actor?.name || "—")}</span>
+              <span>·</span>
+              <span>${fmtDate(a.createdAt)}</span>
+            </div>
+            ${a.details ? `<div style="font-size:12.5px;color:var(--ink-2, var(--ink-3));">${esc(a.details)}</div>` : ""}
+          </div>`).join("")
+        : `<div class="note">Пока нет записей</div>`}
+    </div>`;
+
   let actionHtml = "";
   if (role === "Менеджер" && t.status === "Created") {
     actionHtml = `<div id="action-slot">${planCard(t)}</div>`;
@@ -493,6 +524,8 @@ async function renderDetail(id) {
       ${descCard ? '<div style="height:14px;"></div>' : ""}
       ${solutionsCard}
       ${solutionsCard ? '<div style="height:14px;"></div>' : ""}
+      ${auditCard}
+      <div style="height:14px;"></div>
       ${actionHtml}
     </section>`;
 

@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<Ticket> Tickets { get; set; }
     public DbSet<Solution> Solutions { get; set; }
     public DbSet<ProjectMember> ProjectMembers { get; set; }
+    public DbSet<TicketAuditLog> TicketAuditLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,6 +41,15 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
             e.HasOne(s => s.Ticket).WithMany(t => t.Solutions).HasForeignKey(s => s.TicketId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TicketAuditLog>(e =>
+        {
+            e.HasOne(a => a.Ticket).WithMany(t => t.AuditLogs).HasForeignKey(a => a.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(a => a.Actor).WithMany().HasForeignKey(a => a.ActorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(a => a.TicketId);
         });
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,6 @@ using System.Security.Claims;
 using System.Text;
 using BugTracker.Data;
 using BugTracker.Models;
-
 
 namespace BugTracker.Controllers;
 
@@ -26,6 +26,8 @@ public class AuthController : ControllerBase
         _config = config;
     }
 
+    /// <summary>Логин по пользователям из Azure Postgres, выдаёт JWT.</summary>
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {

@@ -1,10 +1,12 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
 using BugTracker.Models;
 
 namespace BugTracker.Controllers;
 
+[Authorize]
 [Route("api/[controller]")]
 [ApiController]
 public class ProjectsController : ControllerBase
@@ -25,6 +27,7 @@ public class ProjectsController : ControllerBase
             .ToListAsync();
     }
 
+    [Authorize(Roles = "Менеджер")]
     [HttpPost]
     public async Task<ActionResult<Project>> CreateProject(Project project)
     {
@@ -33,6 +36,7 @@ public class ProjectsController : ControllerBase
         return CreatedAtAction(nameof(GetProjects), new { id = project.Id }, project);
     }
 
+    [Authorize(Roles = "Менеджер")]
     [HttpPost("{id:int}/members/{userId:int}")]
     public async Task<IActionResult> AddMember(int id, int userId)
     {
@@ -50,6 +54,7 @@ public class ProjectsController : ControllerBase
         return Ok(new { projectId = id, userId });
     }
 
+    [Authorize(Roles = "Менеджер")]
     [HttpDelete("{id:int}/members/{userId:int}")]
     public async Task<IActionResult> RemoveMember(int id, int userId)
     {

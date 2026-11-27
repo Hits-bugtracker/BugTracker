@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
@@ -7,13 +8,14 @@ using BugTracker.DTOs;
 
 namespace BugTracker.Controllers;
 
+[Authorize]
 [Route("api/[controller]")]
 [ApiController]
 public class TicketsController : ControllerBase
 {
     private static readonly HashSet<string> Priorities = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Low", "Normal", "High", "Urgent", "Medium" // Medium = legacy alias for Normal
+        "Low", "Normal", "High", "Urgent", "Medium"
     };
 
     private readonly AppDbContext _context;
@@ -29,13 +31,26 @@ public class TicketsController : ControllerBase
         return int.TryParse(raw, out var id) ? id : null;
     }
 
+    private void AddAudit(int ticketId, string action, string details = "")
+    {
+        _context.TicketAuditLogs.Add(new TicketAuditLog
+        {
+            TicketId = ticketId,
+            ActorId = CurrentUserId(),
+            Action = action,
+            Details = details,
+            CreatedAt = DateTime.UtcNow
+        });
+    }
+
     private IQueryable<Ticket> TicketQuery() =>
         _context.Tickets
             .Include(t => t.Project)
             .Include(t => t.Author)
             .Include(t => t.Assigner)
             .Include(t => t.Assignee)
-            .Include(t => t.Solutions).ThenInclude(s => s.Author);
+            .Include(t => t.Solutions).ThenInclude(s => s.Author)
+            .Include(t => t.AuditLogs).ThenInclude(a => a.Actor);
 
     [HttpGet]
     public async Task<IActionResult> GetTickets([FromQuery] string? status)
@@ -62,9 +77,11 @@ public class TicketsController : ControllerBase
         if (ticket == null)
             return NotFound("Тикет не найден.");
 
+        ticket.AuditLogs = ticket.AuditLogs.OrderByDescending(a => a.CreatedAt).ToList();
         return Ok(ticket);
     }
 
+    [Authorize(Roles = "Тестировщик")]
     [HttpPost]
     public async Task<IActionResult> CreateTicket([FromBody] CreateTicketDto dto)
     {
@@ -92,9 +109,13 @@ public class TicketsController : ControllerBase
         _context.Tickets.Add(ticket);
         await _context.SaveChangesAsync();
 
+        AddAudit(ticket.Id, "Created", "Тикет создан");
+        await _context.SaveChangesAsync();
+
         return Ok(ticket);
     }
 
+    [Authorize(Roles = "Менеджер")]
     [HttpPut("{id}/plan")]
     public async Task<IActionResult> PlanTicket(int id, [FromBody] PlanTicketDto dto)
     {
@@ -110,8 +131,8 @@ public class TicketsController : ControllerBase
         if (!Priorities.Contains(dto.Priority))
             return BadRequest("Приоритет: Low, Normal, High или Urgent.");
 
-        var assigneeExists = await _context.Users.AnyAsync(u => u.Id == dto.AssigneeId && u.Role == "Разработчик");
-        if (!assigneeExists)
+        var assignee = await _context.Users.FirstOrDefaultAsync(u => u.Id == dto.AssigneeId && u.Role == "Разработчик");
+        if (assignee == null)
             return BadRequest("Исполнитель должен быть пользователем с ролью Разработчик.");
 
         ticket.Priority = NormalizePriority(dto.Priority);
@@ -121,10 +142,13 @@ public class TicketsController : ControllerBase
         ticket.AssignerId = CurrentUserId();
         ticket.Status = "Assigned";
 
+        AddAudit(ticket.Id, "Assigned",
+            $"Назначен исполнитель «{assignee.Name}», приоритет {ticket.Priority}");
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
 
+    [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/start")]
     public async Task<IActionResult> StartTicket(int id)
     {
@@ -135,10 +159,12 @@ public class TicketsController : ControllerBase
             return BadRequest("В работу можно взять только тикет в статусе Assigned.");
 
         ticket.Status = "InProgress";
+        AddAudit(ticket.Id, "Started", "Взят в работу");
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
 
+    [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/solution")]
     public async Task<IActionResult> AddSolution(int id, [FromBody] CreateSolutionDto dto)
     {
@@ -162,10 +188,13 @@ public class TicketsController : ControllerBase
 
         _context.Solutions.Add(solution);
         ticket.Status = "OnReview";
+        AddAudit(ticket.Id, "SolutionSubmitted",
+            $"Решение отправлено на проверку (коммит {dto.CommitLink}, релиз {dto.Release})");
         await _context.SaveChangesAsync();
         return Ok(solution);
     }
 
+    [Authorize(Roles = "Тестировщик")]
     [HttpPost("{id}/review")]
     public async Task<IActionResult> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
     {
@@ -178,6 +207,8 @@ public class TicketsController : ControllerBase
         if (dto.IsAccepted)
         {
             ticket.Status = "Closed";
+            AddAudit(ticket.Id, "Closed",
+                string.IsNullOrWhiteSpace(dto.Comment) ? "Тикет закрыт" : $"Тикет закрыт: {dto.Comment}");
         }
         else
         {
@@ -185,6 +216,7 @@ public class TicketsController : ControllerBase
                 return BadRequest("При возврате на доработку необходимо указать причину.");
 
             ticket.Status = "Rework";
+            AddAudit(ticket.Id, "Reworked", $"Возврат на доработку: {dto.Comment}");
         }
 
         await _context.SaveChangesAsync();

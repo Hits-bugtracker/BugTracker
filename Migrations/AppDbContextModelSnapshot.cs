@@ -185,6 +185,40 @@ namespace BugTracker.Migrations
                     b.ToTable("Tickets");
                 });
 
+            modelBuilder.Entity("BugTracker.Models.TicketAuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("TicketId");
+
+                    b.ToTable("TicketAuditLogs");
+                });
+
             modelBuilder.Entity("BugTracker.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -283,6 +317,24 @@ namespace BugTracker.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("BugTracker.Models.TicketAuditLog", b =>
+                {
+                    b.HasOne("BugTracker.Models.User", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BugTracker.Models.Ticket", "Ticket")
+                        .WithMany("AuditLogs")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("Ticket");
+                });
+
             modelBuilder.Entity("BugTracker.Models.Project", b =>
                 {
                     b.Navigation("Members");
@@ -292,6 +344,8 @@ namespace BugTracker.Migrations
 
             modelBuilder.Entity("BugTracker.Models.Ticket", b =>
                 {
+                    b.Navigation("AuditLogs");
+
                     b.Navigation("Solutions");
                 });
 
