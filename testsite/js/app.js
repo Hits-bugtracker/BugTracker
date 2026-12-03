@@ -85,7 +85,7 @@ const prioEl = p =>
 function networkErrorMessage(err) {
   const msg = String(err?.message || err || "");
   if (err?.name === "AbortError" || /aborted|timeout|timed out/i.test(msg)) {
-    return "Превышено время ожидания. Сервер не отвечают проверьте соединение.";
+    return "Превышено время ожидания. Сервер не отвечает, проверьте соединение.";
   }
   if (err?.name === "TypeError" || /Failed to fetch|NetworkError|Load failed|network/i.test(msg)) {
     return "Нет связи с API или базой данных. Убедитесь, что сервер запущен и Azure Postgres доступен.";
@@ -140,9 +140,17 @@ const $main = document.getElementById("main");
 const $sidebar = document.getElementById("sidebar");
 const $crumb = document.getElementById("crumb");
 const $userPill = document.getElementById("user-pill");
+const $logoutBtn = document.getElementById("logout-btn");
+
+const $loginSection = document.getElementById("login-section");
+const $registerSection = document.getElementById("register-section");
 const $loginForm = document.getElementById("login-form");
 const $loginError = document.getElementById("login-error");
-const $logoutBtn = document.getElementById("logout-btn");
+const $registerForm = document.getElementById("register-form");
+const $registerError = document.getElementById("register-error");
+const $registerSuccess = document.getElementById("register-success");
+const $showRegister = document.getElementById("show-register");
+const $showLogin = document.getElementById("show-login");
 
 function navItems() {
   const role = state.user?.role;
@@ -180,6 +188,8 @@ function renderNav() {
 function showLogin() {
   $appPage.hidden = true;
   $loginPage.hidden = false;
+  $registerSection.hidden = true;
+  $loginSection.hidden = false;
   $loginForm.reset();
   $loginError.hidden = true;
 }
@@ -794,6 +804,22 @@ function attachReview(slot, t) {
   });
 }
 
+$showRegister.addEventListener("click", (e) => {
+  e.preventDefault();
+  $loginSection.hidden = true;
+  $registerSection.hidden = false;
+  $registerForm.reset();
+  $registerError.hidden = true;
+  $registerSuccess.hidden = true;
+});
+
+$showLogin.addEventListener("click", (e) => {
+  e.preventDefault();
+  $registerSection.hidden = true;
+  $loginSection.hidden = false;
+  $loginError.hidden = true;
+});
+
 $loginForm.addEventListener("submit", async e => {
   e.preventDefault();
   $loginError.hidden = true;
@@ -819,6 +845,51 @@ $loginForm.addEventListener("submit", async e => {
     $loginError.textContent = err.message || "Не удалось войти";
   } finally {
     btn.disabled = false; btn.textContent = "Войти";
+  }
+});
+
+$registerForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  $registerError.hidden = true;
+  $registerSuccess.hidden = true;
+  
+  const fd = new FormData($registerForm);
+  const btn = $registerForm.querySelector('button[type="submit"]');
+  
+  const payload = {
+    name: (fd.get("name") || "").toString().trim(),
+    email: (fd.get("email") || "").toString().trim(),
+    password: (fd.get("password") || "").toString(),
+    role: (fd.get("role") || "").toString(),
+  };
+
+  btn.disabled = true;
+  btn.textContent = "Создание…";
+
+  try {
+    await api("/api/auth/register", {
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify(payload)
+    });
+
+    $registerSuccess.hidden = false;
+    $registerSuccess.textContent = "Аккаунт успешно создан! Теперь можно войти.";
+    $registerForm.reset();
+
+    setTimeout(() => {
+      $registerSection.hidden = true;
+      $loginSection.hidden = false;
+      $loginForm.querySelector('[name="email"]').value = payload.email;
+      $loginForm.querySelector('[name="password"]').focus();
+    }, 2000);
+
+  } catch (err) {
+    $registerError.hidden = false;
+    $registerError.textContent = err.message || "Ошибка регистрации";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Создать аккаунт";
   }
 });
 

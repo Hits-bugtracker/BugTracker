@@ -21,22 +21,58 @@
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div>
       <span class="name">deck<span>·bugs</span></span>
     </div>
-    <h1>Вход в систему</h1>
-    <p class="login-sub">Управление тикетами проекта</p>
-    <form id="login-form" class="login-form">
-      <div class="field">
-        <label>Email</label>
-        <input type="text" name="email" autocomplete="username" required>
+    
+    <div id="login-section">
+      <h1>Вход в систему</h1>
+      <p class="login-sub">Управление тикетами проекта</p>
+      <form id="login-form" class="login-form">
+        <div class="field">
+          <label>Email</label>
+          <input type="text" name="email" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label>Пароль</label>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </div>
+        <div id="login-error" class="note err" hidden></div>
+        <button class="btn btn-primary" type="submit">Войти</button>
+      </form>
+      <div style="text-align: center; margin-top: 14px; font-size: 12px;">
+        Нет аккаунта? <a href="#" id="show-register" style="color: var(--accent); font-weight: 500;">Зарегистрироваться</a>
       </div>
-      <div class="field">
-        <label>Пароль</label>
-        <input type="password" name="password" autocomplete="current-password" required>
+    </div>
+
+    <div id="register-section" hidden>
+      <h1>Регистрация</h1>
+      <p class="login-sub">Создайте новый аккаунт в системе</p>
+      <form id="register-form" class="login-form">
+        <div class="field">
+          <label>Имя и фамилия</label>
+          <input type="text" name="name" required placeholder="Иван Иванов">
+        </div>
+        <div class="field">
+          <label>Email</label>
+          <input type="email" name="email" required placeholder="user@demo.local">
+        </div>
+        <div class="field">
+          <label>Пароль</label>
+          <input type="password" name="password" required minlength="4">
+        </div>
+        <div class="field">
+          <label>Роль</label>
+          <select name="role" required>
+            <option value="Тестировщик">Тестировщик</option>
+            <option value="Разработчик">Разработчик</option>
+            <option value="Менеджер">Менеджер</option>
+          </select>
+        </div>
+        <div id="register-error" class="note err" hidden></div>
+        <div id="register-success" class="note ok" hidden></div>
+        <button class="btn btn-primary" type="submit">Создать аккаунт</button>
+      </form>
+      <div style="text-align: center; margin-top: 14px; font-size: 12px;">
+        Уже есть аккаунт? <a href="#" id="show-login" style="color: var(--accent); font-weight: 500;">Войти</a>
       </div>
-      <div id="login-error" class="note err" hidden></div>
-      <button class="btn btn-primary" type="submit">Войти</button>
-    </form>
-    <div class="note" style="margin-top:16px;">
-      <span>Демо: <b>tester@demo.local</b>, <b>dev@demo.local</b>, <b>manager@demo.local</b>. Пароль: <b>1234</b></span>
     </div>
   </div>
 </div>
@@ -56,6 +92,7 @@
       <span>Поиск тикетов, проектов…</span>
       <kbd>⌘K</kbd>
     </div>
+    <div class="role-switcher" id="role-switcher" hidden></div>
     <div class="user-actions">
       <span class="user-pill" id="user-pill"></span>
       <button class="btn btn-ghost btn-sm" id="logout-btn" type="button">Выйти</button>
