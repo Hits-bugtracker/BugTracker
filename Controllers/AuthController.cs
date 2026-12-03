@@ -1,3 +1,6 @@
+using BugTracker.Data;
+using BugTracker.DTOs;
+using BugTracker.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -6,8 +9,6 @@ using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using BugTracker.Data;
-using BugTracker.Models;
 
 namespace BugTracker.Controllers;
 
@@ -66,5 +67,34 @@ public class AuthController : ControllerBase
             email = user.Email,
             role = user.Role
         });
+    }
+
+    /// <summary>Регистрация нового пользователя</summary>
+    [AllowAnonymous]
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterDto request)
+    {
+        var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+        if (existingUser is not null)
+            return BadRequest(new { message = "Пользователь с таким email уже существует" });
+
+        var allowedRoles = new[] { "Тестировщик", "Менеджер", "Разработчик" };
+        if (!allowedRoles.Contains(request.Role))
+            return BadRequest(new { message = "Недопустимая роль. Допустимые: Тестировщик, Менеджер, Разработчик" });
+
+        var user = new User
+        {
+            Name = request.Name,
+            Email = request.Email,
+            Role = request.Role
+        };
+
+        var hasher = new PasswordHasher<User>();
+        user.PasswordHash = hasher.HashPassword(user, request.Password);
+
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        return Ok(new { message = "Пользователь успешно зарегистрирован", userId = user.Id });
     }
 }
