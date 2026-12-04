@@ -43,19 +43,22 @@ public class TicketsController : ControllerBase
         });
     }
 
-    private IQueryable<Ticket> TicketQuery() =>
+    private IQueryable<Ticket> TicketListQuery() =>
         _context.Tickets
             .Include(t => t.Project)
             .Include(t => t.Author)
             .Include(t => t.Assigner)
             .Include(t => t.Assignee)
-            .Include(t => t.Solutions).ThenInclude(s => s.Author)
+            .Include(t => t.Solutions).ThenInclude(s => s.Author);
+
+    private IQueryable<Ticket> TicketDetailQuery() =>
+        TicketListQuery()
             .Include(t => t.AuditLogs).ThenInclude(a => a.Actor);
 
     [HttpGet]
     public async Task<IActionResult> GetTickets([FromQuery] string? status)
     {
-        var query = TicketQuery().AsQueryable();
+        var query = TicketListQuery().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -64,6 +67,7 @@ public class TicketsController : ControllerBase
         }
 
         var tickets = await query
+            .AsSplitQuery()
             .OrderByDescending(t => t.Id)
             .ToListAsync();
 
@@ -73,7 +77,9 @@ public class TicketsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetTicket(int id)
     {
-        var ticket = await TicketQuery().FirstOrDefaultAsync(t => t.Id == id);
+        var ticket = await TicketDetailQuery()
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null)
             return NotFound("Тикет не найден.");
 
