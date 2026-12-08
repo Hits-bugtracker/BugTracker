@@ -20,4 +20,9 @@
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
 
+  <!-- WebRootPath=testsite — без этого фронт не попадает в Azure publish и главная даёт 404 -->
+  <ItemGroup>
+    <Content Include="testsite\**\*" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
