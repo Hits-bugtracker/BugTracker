@@ -24,15 +24,15 @@ public class Ticket
     public int ProjectId { get; set; }
     public Project? Project { get; set; }
 
-    /// <summary>автор — кто создал тикет (1)</summary>
-    public int? AuthorId { get; set; }
-    public User? Author { get; set; }
+    /// <summary>автор — тестировщик, кто создал тикет (1)</summary>
+    public int AuthorId { get; set; }
+    public User Author { get; set; }
 
     /// <summary>автор назначений — менеджер, назначивший исполнителя (0..1)</summary>
     public int? AssignerId { get; set; }
     public User? Assigner { get; set; }
 
-    /// <summary>исполнитель (0..1)</summary>
+    /// <summary>исполнитель - разработчик (0..1)</summary>
     public int? AssigneeId { get; set; }
     public User? Assignee { get; set; }
 

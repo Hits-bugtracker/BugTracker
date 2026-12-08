@@ -97,7 +97,10 @@ async function api(path, opts = {}) {
   const { skipAuth, ...rest } = opts;
   const headers = { ...(rest.headers || {}) };
   if (!skipAuth && state.token) headers["Authorization"] = `Bearer ${state.token}`;
-  if (rest.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  // FormData сам ставит multipart boundary — Content-Type вручную не задаём
+  if (rest.body && !(rest.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
 
   let res;
   try {
@@ -125,8 +128,15 @@ async function api(path, opts = {}) {
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
 
   if (!res.ok) {
-    const msg = (data && typeof data === "object" && (data.message || data.title))
+    let msg = (data && typeof data === "object" && (data.message || data.title))
       || (typeof data === "string" ? data : "") || `HTTP ${res.status}`;
+    // ASP.NET validation: { errors: { Field: ["..."] } }
+    if (data && typeof data === "object" && data.errors) {
+      const parts = Object.entries(data.errors).flatMap(([k, v]) =>
+        (Array.isArray(v) ? v : [v]).map(x => `${k}: ${x}`)
+      );
+      if (parts.length) msg = parts.join("; ");
+    }
     const err = new Error(msg);
     err.status = res.status;
     throw err;
@@ -377,6 +387,17 @@ async function renderCreate() {
                   <label><input type="radio" name="severity" value="High"><span>Высокая</span></label>
                 </div>
               </div>
+              <div class="field">
+                <label>Фото / скриншот <span class="opt">опц.</span></label>
+                <div class="file-pick">
+                  <input class="file-pick__input" type="file" name="photo" accept="image/jpeg,image/png,image/gif,image/webp" hidden style="display:none">
+                  <button class="btn btn-sm file-pick__btn" type="button">Выбрать файл</button>
+                  <span class="file-pick__name">Файл не выбран</span>
+                </div>
+                <div id="photo-preview" class="media-preview" hidden>
+                  <img alt="Превью">
+                </div>
+              </div>
             </div>
           </div>
           <div class="form-actions" style="border:none;padding-top:18px;margin-top:0;">
@@ -390,6 +411,38 @@ async function renderCreate() {
 
     const form = $main.querySelector("#create-form");
     const statusBox = $main.querySelector("#create-status");
+    const photoInput = form.querySelector('input[name="photo"]');
+    const pickBtn = form.querySelector(".file-pick__btn");
+    const pickName = form.querySelector(".file-pick__name");
+    const previewBox = $main.querySelector("#photo-preview");
+    const previewImg = previewBox.querySelector("img");
+
+    pickBtn.addEventListener("click", () => photoInput.click());
+    photoInput.addEventListener("change", () => {
+      const file = photoInput.files?.[0];
+      if (!file) {
+        pickName.textContent = "Файл не выбран";
+        pickName.classList.remove("is-set");
+        previewBox.hidden = true;
+        previewImg.removeAttribute("src");
+        return;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        statusBox.hidden = false;
+        statusBox.className = "note err";
+        statusBox.textContent = "Фото больше 4 МБ — выберите файл поменьше.";
+        photoInput.value = "";
+        pickName.textContent = "Файл не выбран";
+        pickName.classList.remove("is-set");
+        previewBox.hidden = true;
+        return;
+      }
+      pickName.textContent = file.name;
+      pickName.classList.add("is-set");
+      previewImg.src = URL.createObjectURL(file);
+      previewBox.hidden = false;
+      statusBox.hidden = true;
+    });
 
     form.addEventListener("submit", async e => {
       e.preventDefault();
@@ -398,26 +451,35 @@ async function renderCreate() {
       const description = (fd.get("description") || "").toString().trim();
       if (!description) return;
 
-      const payload = {
-        title: description.split(/\r?\n/).map(s => s.trim()).find(Boolean)?.slice(0, 80) || "Без заголовка",
-        description,
-        stepsToReproduce: (fd.get("stepsToReproduce") || "").toString().trim(),
-        expectedResult: (fd.get("expectedResult") || "").toString().trim(),
-        actualResult: "",
-        environment: navigator.userAgent,
-        severity: (fd.get("severity") || "Low").toString(),
-        priority: (fd.get("priority") || "").toString(),
-        projectId: Number(fd.get("projectId")),
-      };
+      const body = new FormData();
+      body.append("title", description.split(/\r?\n/).map(s => s.trim()).find(Boolean)?.slice(0, 80) || "Без заголовка");
+      body.append("description", description);
+      body.append("stepsToReproduce", (fd.get("stepsToReproduce") || "").toString().trim());
+      body.append("expectedResult", (fd.get("expectedResult") || "").toString().trim());
+      body.append("actualResult", "");
+      body.append("environment", navigator.userAgent);
+      body.append("severity", (fd.get("severity") || "Low").toString());
+      body.append("priority", (fd.get("priority") || "").toString());
+      body.append("projectId", String(Number(fd.get("projectId"))));
+      const photo = photoInput.files?.[0];
+      // безопасное ASCII-имя: кириллица в имени файла ломает multipart-валидацию ASP.NET
+      if (photo) {
+        const ext = (photo.name.match(/\.[a-zA-Z0-9]+$/) || [".png"])[0].toLowerCase();
+        body.append("photo", photo, `screenshot${ext}`);
+      }
 
       const btn = form.querySelector('button[type="submit"]');
       btn.disabled = true; btn.textContent = "Сохранение…";
       try {
-        const created = await api("/api/Tickets", { method: "POST", body: JSON.stringify(payload) });
+        const created = await api("/api/Tickets", { method: "POST", body });
         statusBox.hidden = false;
         statusBox.className = "note ok";
         statusBox.textContent = `Тикет ${fmtId(created.id)} создан в статусе «Создан».`;
         form.reset();
+        pickName.textContent = "Файл не выбран";
+        pickName.classList.remove("is-set");
+        previewBox.hidden = true;
+        previewImg.removeAttribute("src");
       } catch (err) {
         statusBox.hidden = false;
         statusBox.className = "note err";
@@ -469,6 +531,15 @@ async function renderDetail(id) {
       ${t.expectedResult ? `<div class="kv" style="margin-top:8px;"><div class="k">Ожидаемо</div><div class="v">${esc(t.expectedResult)}</div></div>` : ""}
       ${t.priorityReason ? `<div class="kv" style="margin-top:8px;"><div class="k">Основание</div><div class="v">${esc(t.priorityReason)}</div></div>` : ""}
     </div>` : "";
+
+  const photoCard = t.attachments && t.attachments !== "embedded"
+    ? `<div class="card">
+        <div class="card-head"><h3>Вложение</h3><span class="meta">фото</span></div>
+        <a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener">
+          <img src="${esc(t.attachments)}" alt="Вложение тикета">
+        </a>
+      </div>`
+    : "";
 
   const solutionsCard = solutions.length ? `
     <div class="card">
@@ -532,6 +603,8 @@ async function renderDetail(id) {
       <div style="height:14px;"></div>
       ${descCard}
       ${descCard ? '<div style="height:14px;"></div>' : ""}
+      ${photoCard}
+      ${photoCard ? '<div style="height:14px;"></div>' : ""}
       ${solutionsCard}
       ${solutionsCard ? '<div style="height:14px;"></div>' : ""}
       ${auditCard}

@@ -1,14 +1,24 @@
-﻿namespace BugTracker.DTOs;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+
+namespace BugTracker.DTOs;
 
 public class CreateTicketDto
 {
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string StepsToReproduce { get; set; } = string.Empty;
-    public string ExpectedResult { get; set; } = string.Empty;
-    public string ActualResult { get; set; } = string.Empty;
-    public string Environment { get; set; } = string.Empty;
-    public string Severity { get; set; } = string.Empty;
-    public string Priority { get; set; } = string.Empty;
+    // string? — иначе при [ApiController] + NRT пустые form-поля дают
+    // «One or more validation errors occurred»
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+    public string? StepsToReproduce { get; set; }
+    public string? ExpectedResult { get; set; }
+    public string? ActualResult { get; set; }
+    public string? Environment { get; set; }
+    public string? Severity { get; set; }
+    public string? Priority { get; set; }
+
+    [BindingBehavior(BindingBehavior.Optional)]
     public int ProjectId { get; set; }
+
+    /// <summary>Опциональное фото/скриншот к тикету.</summary>
+    public IFormFile? Photo { get; set; }
 }

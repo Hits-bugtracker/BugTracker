@@ -18,6 +18,11 @@ public class TicketsController : ControllerBase
         "Low", "Normal", "High", "Urgent", "Medium"
     };
 
+    private static readonly HashSet<string> PhotoContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"
+    };
+
     private readonly AppDbContext _context;
 
     public TicketsController(AppDbContext context)
@@ -71,6 +76,13 @@ public class TicketsController : ControllerBase
             .OrderByDescending(t => t.Id)
             .ToListAsync();
 
+        // В списке не тащим огромный base64 — полное фото только на карточке тикета
+        foreach (var t in tickets)
+        {
+            if (!string.IsNullOrEmpty(t.Attachments) && t.Attachments.StartsWith("data:", StringComparison.Ordinal))
+                t.Attachments = "embedded";
+        }
+
         return Ok(tickets);
     }
 
@@ -89,25 +101,61 @@ public class TicketsController : ControllerBase
 
     [Authorize(Roles = "Тестировщик")]
     [HttpPost]
-    public async Task<IActionResult> CreateTicket([FromBody] CreateTicketDto dto)
+    [RequestSizeLimit(5_000_000)]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> CreateTicket([FromForm] CreateTicketDto dto)
     {
+        if (string.IsNullOrWhiteSpace(dto.Description))
+            return BadRequest(new { message = "Описание обязательно." });
+        if (dto.ProjectId <= 0)
+            return BadRequest(new { message = "Выберите проект." });
+
         var projectExists = await _context.Projects.AnyAsync(p => p.Id == dto.ProjectId);
         if (!projectExists)
-            return BadRequest("Проект с таким ID не найден.");
+            return BadRequest(new { message = "Проект с таким ID не найден." });
+
+        // Фото кладём прямо в Postgres (Attachments как data URL), а не в папку на диске
+        string attachments = "";
+        if (dto.Photo is { Length: > 0 })
+        {
+            var contentType = string.IsNullOrWhiteSpace(dto.Photo.ContentType)
+                ? "image/png"
+                : dto.Photo.ContentType;
+
+            if (!PhotoContentTypes.Contains(contentType))
+                return BadRequest(new { message = "Можно прикрепить только изображение (jpg, png, gif, webp)." });
+
+            if (dto.Photo.Length > 4_000_000)
+                return BadRequest(new { message = "Размер фото не больше 4 МБ." });
+
+            await using var ms = new MemoryStream();
+            await dto.Photo.CopyToAsync(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            attachments = $"data:{contentType};base64,{base64}";
+        }
+
+        var description = dto.Description.Trim();
+        var title = string.IsNullOrWhiteSpace(dto.Title)
+            ? description.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "Без заголовка"
+            : dto.Title.Trim();
+        if (title.Length > 80) title = title[..80];
 
         var ticket = new Ticket
         {
-            Title = dto.Title,
-            Description = dto.Description,
-            StepsToReproduce = dto.StepsToReproduce,
-            ExpectedResult = dto.ExpectedResult,
-            ActualResult = dto.ActualResult,
-            Environment = dto.Environment,
-            Severity = dto.Severity,
+            Title = title,
+            Description = description,
+            StepsToReproduce = dto.StepsToReproduce?.Trim() ?? "",
+            ExpectedResult = dto.ExpectedResult?.Trim() ?? "",
+            ActualResult = dto.ActualResult?.Trim() ?? "",
+            Environment = dto.Environment?.Trim() ?? "",
+            Severity = string.IsNullOrWhiteSpace(dto.Severity) ? "Low" : dto.Severity.Trim(),
             ProjectId = dto.ProjectId,
+            Attachments = attachments,
             Status = "Created",
-            AuthorId = CurrentUserId()
+            AuthorId = CurrentUserId() ?? 0
         };
+        if (ticket.AuthorId == 0)
+            return Unauthorized(new { message = "Не удалось определить пользователя." });
 
         if (!string.IsNullOrWhiteSpace(dto.Priority) && Priorities.Contains(dto.Priority))
             ticket.Priority = NormalizePriority(dto.Priority);
@@ -115,7 +163,8 @@ public class TicketsController : ControllerBase
         _context.Tickets.Add(ticket);
         await _context.SaveChangesAsync();
 
-        AddAudit(ticket.Id, "Created", "Тикет создан");
+        AddAudit(ticket.Id, "Created",
+            string.IsNullOrEmpty(attachments) ? "Тикет создан" : "Тикет создан (с фото)");
         await _context.SaveChangesAsync();
 
         return Ok(ticket);
