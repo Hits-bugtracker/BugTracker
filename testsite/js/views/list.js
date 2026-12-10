@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers } from "../utils.js";
 import { SEVERITY_LABELS } from "../config.js";
 
 const severityEl = s => s
@@ -43,14 +43,14 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
                 <tbody>
                   ${projects.length ? projects.map(p => {
                     const isArchived = p.status === "В архиве" || p.isArchived;
-                    const members = Array.isArray(p.members) ? p.members.join(", ") : (p.members || "—");
+                    const members = formatMembers(p.members);
                     return `
                       <tr class="clickable" data-id="${p.id}">
                         <td class="id">PRJ-${String(p.id).padStart(2, "0")}</td>
                         <td class="title">${esc(p.name)}</td>
                         <td><span class="st ${isArchived ? "rework" : "closed"}">${isArchived ? "В архиве" : "Активен"}</span></td>
                         <td>${p.repo ? `<span class="mono">${esc(p.repo)}</span>` : "—"}</td>
-                        <td>${esc(members || "—")}</td>
+                        <td>${esc(members)}</td>
                         <td style="text-align:right;white-space:nowrap;">
                           <a class="btn btn-sm" href="#/projects/${p.id}" style="margin-right:6px;">Открыть</a>
                           <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" data-id="${p.id}">

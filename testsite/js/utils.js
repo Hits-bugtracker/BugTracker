@@ -21,6 +21,19 @@ export const statusEl = s =>
 export const prioEl = p =>
   p ? `<span class="prio ${PRIORITY_CLASS[p] || ""}">${esc(PRIORITY_LABELS[p] || p)}</span>` : `<span class="muted" style="color:var(--ink-4);">—</span>`;
 
+/** Участники проекта с API: [{ user: { name } }] → "Анна, Игорь" */
+export function formatMembers(members) {
+  if (!Array.isArray(members) || members.length === 0) return "—";
+  const names = members
+    .map(m => {
+      if (typeof m === "string") return m;
+      return m?.user?.name || m?.name || m?.email || "";
+    })
+    .map(s => String(s).trim())
+    .filter(Boolean);
+  return names.length ? names.join(", ") : "—";
+}
+
 export function networkErrorMessage(err) {
   const msg = String(err?.message || err || "");
   if (err?.name === "AbortError" || /aborted|timeout|timed out/i.test(msg)) {

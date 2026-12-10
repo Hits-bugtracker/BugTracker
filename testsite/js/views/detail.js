@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS, AUDIT_LABELS } from "../config.js";
 
 const severityBadge = s => s
@@ -21,7 +21,7 @@ export async function renderProjectDetail(id) {
     }
 
     const projectTickets = (tickets || []).filter(t => t.projectId === id);
-    const members = Array.isArray(project.members) ? project.members.join(", ") : (project.members || "—");
+    const members = formatMembers(project.members);
     const isArchived = project.status === "В архиве" || project.isArchived;
 
     $main.innerHTML = `
@@ -62,7 +62,7 @@ export async function renderProjectDetail(id) {
               <div class="kv">
                 <div class="k">Статус</div><div class="v"><span class="st ${isArchived ? "rework" : "closed"}">${isArchived ? "В архиве" : "Активен"}</span></div>
                 <div class="k">Репозиторий</div><div class="v">${project.repo ? `<span class="mono">${esc(project.repo)}</span>` : "—"}</div>
-                <div class="k">Участники</div><div class="v">${esc(members || "—")}</div>
+                <div class="k">Участники</div><div class="v">${esc(members)}</div>
                 ${project.description ? `<div class="k">Описание</div><div class="v">${esc(project.description)}</div>` : ""}
               </div>
             </div>
