@@ -3,6 +3,91 @@ import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
 import { esc, fmtId } from "../utils.js";
 
+export async function renderCreateProject() {
+  $crumb.textContent = "Новый проект";
+  $main.innerHTML = `
+    <section class="screen">
+      <div class="screen-head">
+        <div class="screen-head-row">
+          <div>
+            <div class="eyebrow">Основной сценарий · Создание</div>
+            <h1>Новый проект</h1>
+            <div class="sub">Актор: Менеджер</div>
+          </div>
+          <a class="btn" href="#/projects">← К проектам</a>
+        </div>
+      </div>
+      <div class="card" style="max-width:600px;">
+        <div class="card-head"><h3>Новый проект</h3><span class="meta">PRJ-new</span></div>
+        <form id="create-project-form">
+          <div class="field">
+            <label>Название проекта <span class="req">*</span></label>
+            <input type="text" name="name" placeholder="Например: Deck Mobile" required>
+          </div>
+          <div class="field">
+            <label>Описание <span class="opt">опционально</span></label>
+            <textarea name="description" placeholder="Коротко о проекте"></textarea>
+          </div>
+          <div class="field">
+            <label>Ссылка на репозиторий <span class="opt">опционально</span></label>
+            <input type="text" name="repo" placeholder="https://github.com...">
+          </div>
+          <div class="field">
+            <label>Участники</label>
+            <div style="display:flex;gap:8px;margin-bottom:8px;">
+              <input type="text" id="member-input" placeholder="Иван Иванов" style="flex:1;">
+              <button type="button" class="btn" id="add-member-btn">Добавить</button>
+            </div>
+            <div id="members-list" style="font-size:11.5px;color:var(--ink-3);">Участники не добавлены</div>
+          </div>
+          <div class="form-actions" style="border:none;padding-top:4px;margin-top:8px;">
+            <button class="btn btn-primary" type="submit">Сохранить проект</button>
+            <a class="btn" href="#/projects">Отмена</a>
+          </div>
+          <div id="proj-status" class="note err" hidden style="margin-top:12px;"></div>
+        </form>
+      </div>
+    </section>`;
+
+  const members = [];
+  const listEl = $main.querySelector("#members-list");
+  const inpEl = $main.querySelector("#member-input");
+
+  $main.querySelector("#add-member-btn").addEventListener("click", () => {
+    const val = inpEl.value.trim();
+    if (!val) return;
+    members.push(val);
+    inpEl.value = "";
+    listEl.textContent = members.join(", ");
+    listEl.style.color = "var(--ink)";
+  });
+
+  $main.querySelector("#create-project-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = e.target.querySelector('button[type="submit"]');
+    const errBox = $main.querySelector("#proj-status");
+    errBox.hidden = true;
+    btn.disabled = true; btn.textContent = "Сохранение…";
+
+    try {
+      await api("/api/Projects", {
+        method: "POST",
+        body: JSON.stringify({
+          name: (fd.get("name") || "").toString().trim(),
+          description: (fd.get("description") || "").toString().trim(),
+          repo: (fd.get("repo") || "").toString().trim(),
+          members
+        })
+      });
+      location.hash = "#/projects";
+    } catch (err) {
+      errBox.hidden = false;
+      errBox.textContent = "Ошибка: " + err.message;
+      btn.disabled = false; btn.textContent = "Сохранить проект";
+    }
+  });
+}
 export async function renderCreate() {
   if (state.user.role !== "Тестировщик") {
     $main.innerHTML = `<section class="screen"><div class="note err">Только тестировщик может создавать тикеты.</div></section>`;
@@ -44,9 +129,8 @@ export async function renderCreate() {
                 <label>Приоритет</label>
                 <div class="prio-pick">
                   <label><input type="radio" name="priority" value="Low"><span>Низкий</span></label>
-                  <label><input type="radio" name="priority" value="Normal" checked><span>Обычный</span></label>
+                  <label><input type="radio" name="priority" value="Normal" checked><span>Средний</span></label>
                   <label><input type="radio" name="priority" value="High"><span>Высокий</span></label>
-                  <label><input type="radio" name="priority" value="Urgent"><span>Срочный</span></label>
                 </div>
               </div>
             </div>
@@ -172,3 +256,4 @@ export async function renderCreate() {
     $main.innerHTML = `<section class="screen"><div class="note err">Не удалось загрузить проекты: ${esc(err.message)}</div></section>`;
   }
 }
+

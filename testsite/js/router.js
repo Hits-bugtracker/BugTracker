@@ -1,9 +1,9 @@
 import { state, isLoggedIn } from "./state.js";
 import { $main, $sidebar, $userPill, $appPage, $loginPage, $loginForm, $loginError, $registerSection, $loginSection } from "./dom.js";
 import { esc } from "./utils.js";
-import { renderList } from "./views/list.js";
-import { renderCreate } from "./views/create.js";
-import { renderDetail } from "./views/detail.js";
+import { renderList, renderOverdueList, renderClosedBugsList, renderDevDashboard } from "./views/list.js";
+import { renderCreate, renderCreateProject } from "./views/create.js";
+import { renderDetail, renderReplan, renderReopen, renderProjectDetail } from "./views/detail.js";
 
 export function navItems() {
   const role = state.user?.role;
@@ -13,13 +13,13 @@ export function navItems() {
     { href: "#/closed", label: "Реестр закрытых", tag: "Искл." },
   ];
   if (role === "Менеджер") return [
-    { href: "#/planning", label: "Планирование", tag: "Основной" },
-    { href: "#/tickets", label: "Все тикеты", tag: null },
+    { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
+    { href: "#/projects", label: "Вести проекты", tag: "Основной" },
+    { href: "#/deadlines", label: "Контроль дедлайнов", tag: "Реакт." },
+    { href: "#/closed-bugs", label: "Повторно открыть баг", tag: "Искл." },
   ];
   if (role === "Разработчик") return [
-    { href: "#/work", label: "В работе", tag: "Основной" },
-    { href: "#/rework", label: "Доработка", tag: "Искл." },
-    { href: "#/tickets", label: "Все тикеты", tag: null },
+    { href: "#/work", label: "Мои тикеты", tag: "Основной" },
   ];
   return [{ href: "#/tickets", label: "Все тикеты", tag: null }];
 }
@@ -29,7 +29,7 @@ export function renderNav() {
   $sidebar.innerHTML =
     `<div class="side-label">Варианты использования</div>` +
     navItems().map(it => {
-      const active = current === it.href;
+      const active = current === it.href || (it.href !== "#/" && current.startsWith(it.href + "/"));
       return `<a class="side-item${active ? " active" : ""}" href="${it.href}">
         <span class="dot"></span>
         <span>${esc(it.label)}</span>
@@ -70,14 +70,29 @@ export function parseHash() {
 export async function renderRoute() {
   if (!isLoggedIn()) { showLogin(); return; }
   const { path, params } = parseHash();
+  const role = state.user.role;
 
+  // Маршруты Менеджера
+  if (role === "Менеджер") {
+    if (path === "/planning") return renderList({ title: "Спланировать тикет", crumb: "Спланировать тикет", isManager: true });
+    if (path === "/projects") return renderList({ title: "Вести проекты", crumb: "Вести проекты", isProjects: true });
+    if (path === "/projects/new") return renderCreateProject();
+    if (path.startsWith("/projects/")) return renderProjectDetail(Number(path.split("/")[2]));
+    if (path === "/deadlines") return renderOverdueList();
+    if (path.startsWith("/replan/")) return renderReplan(Number(path.split("/")[2]));
+    if (path === "/closed-bugs") return renderClosedBugsList();
+    if (path.startsWith("/reopen/")) return renderReopen(Number(path.split("/")[2]));
+  }
+
+  // Маршруты Разработчика
+  if (path === "/work") return renderDevDashboard();
+  if (path === "/rework") return renderList({ status: "Rework", title: "На доработке", crumb: "На доработке" });
+
+  // Маршруты Тестировщика и общие
   if (path === "/new") return renderCreate();
   if (path === "/review") return renderList({ status: "OnReview", title: "Проверить решение бага", crumb: "Проверить решение" });
   if (path === "/closed") return renderList({ status: "Closed", title: "Реестр закрытых", crumb: "Реестр закрытых" });
-  if (path === "/planning") return renderList({ status: "Created", title: "Планирование", crumb: "Планирование" });
-  if (path === "/work") return renderList({ status: "Assigned,InProgress", title: "В работе", crumb: "В работе" });
-  if (path === "/rework") return renderList({ status: "Rework", title: "На доработке", crumb: "Доработка" });
-  if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Тикеты" });
+  if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Все тикеты" });
 
   const m = path.match(/^\/tickets\/(\d+)$/);
   if (m) return renderDetail(Number(m[1]));

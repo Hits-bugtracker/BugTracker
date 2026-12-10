@@ -1,4 +1,3 @@
-
 import { state, isLoggedIn, saveSession, clearSession } from "./state.js";
 import { 
   $loginForm, $loginError, $registerForm, $registerError, $registerSuccess, 
