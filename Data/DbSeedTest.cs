@@ -17,25 +17,25 @@ public static class DbSeeder
 
 		var tester = new User
 		{
-			Name = "Анна Тестировщик",
+			Name = "РђРЅРЅР° РўРµСЃС‚РёСЂРѕРІС‰РёРє",
 			Email = "tester@demo.local",
-			Role = "Тестировщик"
+			Role = "РўРµСЃС‚РёСЂРѕРІС‰РёРє"
 		};
 		tester.PasswordHash = hasher.HashPassword(tester, "1234");
 
 		var dev = new User
 		{
-			Name = "Игорь Разработчик",
+			Name = "РРіРѕСЂСЊ Р Р°Р·СЂР°Р±РѕС‚С‡РёРє",
 			Email = "dev@demo.local",
-			Role = "Разработчик"
+			Role = "Р Р°Р·СЂР°Р±РѕС‚С‡РёРє"
 		};
 		dev.PasswordHash = hasher.HashPassword(dev, "1234");
 
 		var manager = new User
 		{
-			Name = "Мария Менеджер",
+			Name = "РњР°СЂРёСЏ РњРµРЅРµРґР¶РµСЂ",
 			Email = "manager@demo.local",
-			Role = "Менеджер"
+			Role = "РњРµРЅРµРґР¶РµСЂ"
 		};
 		manager.PasswordHash = hasher.HashPassword(manager, "1234");
 
@@ -43,8 +43,8 @@ public static class DbSeeder
 
 		var project = new Project
 		{
-			Name = "Учебный проект",
-			Description = "Демо-проект для модуля 3",
+			Name = "РЈС‡РµР±РЅС‹Р№ РїСЂРѕРµРєС‚",
+			Description = "Р”РµРјРѕ-РїСЂРѕРµРєС‚ РґР»СЏ РјРѕРґСѓР»СЏ 3",
 			IsArchived = false
 		};
 		db.Projects.Add(project);
@@ -58,7 +58,7 @@ public static class DbSeeder
 		db.SaveChanges();
 	}
 
-	/// <summary>Если проекты уже есть, а участников нет — связать всех пользователей со всеми проектами (Cacoo M2M).</summary>
+	/// <summary>Р•СЃР»Рё РїСЂРѕРµРєС‚С‹ СѓР¶Рµ РµСЃС‚СЊ, Р° СѓС‡Р°СЃС‚РЅРёРєРѕРІ РЅРµС‚ вЂ” СЃРІСЏР·Р°С‚СЊ РІСЃРµС… РїРѕР»СЊР·РѕРІР°С‚РµР»РµР№ СЃРѕ РІСЃРµРјРё РїСЂРѕРµРєС‚Р°РјРё (Cacoo M2M).</summary>
 	private static void EnsureProjectMembers(AppDbContext db)
 	{
 		if (!db.Projects.Any() || !db.Users.Any()) return;

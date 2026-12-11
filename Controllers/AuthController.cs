@@ -27,19 +27,19 @@ public class AuthController : ControllerBase
         _config = config;
     }
 
-    /// <summary>Логин по пользователям из Azure Postgres, выдаёт JWT.</summary>
+    /// <summary>Р›РѕРіРёРЅ РїРѕ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏРј РёР· Azure Postgres, РІС‹РґР°С‘С‚ JWT.</summary>
     [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
         if (user is null)
-            return Unauthorized(new { message = "Неверный email или пароль" });
+            return Unauthorized(new { message = "РќРµРІРµСЂРЅС‹Р№ email РёР»Рё РїР°СЂРѕР»СЊ" });
 
         var hasher = new PasswordHasher<User>();
         var result = hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (result == PasswordVerificationResult.Failed)
-            return Unauthorized(new { message = "Неверный email или пароль" });
+            return Unauthorized(new { message = "РќРµРІРµСЂРЅС‹Р№ email РёР»Рё РїР°СЂРѕР»СЊ" });
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -69,18 +69,18 @@ public class AuthController : ControllerBase
         });
     }
 
-    /// <summary>Регистрация нового пользователя</summary>
+    /// <summary>Р РµРіРёСЃС‚СЂР°С†РёСЏ РЅРѕРІРѕРіРѕ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ</summary>
     [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterDto request)
     {
         var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
         if (existingUser is not null)
-            return BadRequest(new { message = "Пользователь с таким email уже существует" });
+            return BadRequest(new { message = "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЃ С‚Р°РєРёРј email СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚" });
 
-        var allowedRoles = new[] { "Тестировщик", "Менеджер", "Разработчик" };
+        var allowedRoles = new[] { "РўРµСЃС‚РёСЂРѕРІС‰РёРє", "РњРµРЅРµРґР¶РµСЂ", "Р Р°Р·СЂР°Р±РѕС‚С‡РёРє" };
         if (!allowedRoles.Contains(request.Role))
-            return BadRequest(new { message = "Недопустимая роль. Допустимые: Тестировщик, Менеджер, Разработчик" });
+            return BadRequest(new { message = "РќРµРґРѕРїСѓСЃС‚РёРјР°СЏ СЂРѕР»СЊ. Р”РѕРїСѓСЃС‚РёРјС‹Рµ: РўРµСЃС‚РёСЂРѕРІС‰РёРє, РњРµРЅРµРґР¶РµСЂ, Р Р°Р·СЂР°Р±РѕС‚С‡РёРє" });
 
         var user = new User
         {
@@ -95,6 +95,6 @@ public class AuthController : ControllerBase
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        return Ok(new { message = "Пользователь успешно зарегистрирован", userId = user.Id });
+        return Ok(new { message = "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓСЃРїРµС€РЅРѕ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ", userId = user.Id });
     }
 }
