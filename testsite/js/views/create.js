@@ -5,6 +5,50 @@ import { esc, fmtId } from "../utils.js";
 
 export async function renderCreateProject() {
   $crumb.textContent = "Новый проект";
+  $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
+
+  let users = [];
+  let usersNote = "";
+  try {
+    users = await api("/api/Users") || [];
+  } catch (err) {
+    usersNote = "Не удалось загрузить список пользователей: " + (err.message || "ошибка");
+  }
+
+  const groups = [
+    { role: "Менеджер", title: "Менеджеры" },
+    { role: "Тестировщик", title: "Тестировщики" },
+    { role: "Разработчик", title: "Разработчики" },
+  ];
+  const meId = Number(state.user?.userId);
+
+  const groupHtml = groups.map(({ role, title }) => {
+    const list = users.filter(u => u.role === role);
+    const roleKey = role.replace(/\s+/g, "-");
+    const items = list.length
+      ? list.map(u => {
+          const checked = u.id === meId ? "checked" : "";
+          return `<label class="member-pick__item">
+            <input type="checkbox" name="memberIds" value="${u.id}" data-role="${esc(role)}" ${checked}>
+            <span>${esc(u.name)}</span>
+          </label>`;
+        }).join("")
+      : `<div class="member-pick__empty">Нет пользователей</div>`;
+    const selectAll = list.length
+      ? `<label class="member-pick__item member-pick__item--all">
+          <input type="checkbox" class="member-pick__all" data-role="${esc(role)}" aria-label="Выбрать всех: ${esc(title)}">
+          <span>Выбрать всех</span>
+        </label>`
+      : "";
+    return `<div class="member-pick__group" data-role-group="${esc(roleKey)}">
+      <div class="member-pick__title">
+        <span>${title}</span>
+        <span class="member-pick__count">${list.length}</span>
+      </div>
+      <div class="member-pick__list">${selectAll}${items}</div>
+    </div>`;
+  }).join("");
+
   $main.innerHTML = `
     <section class="screen">
       <div class="screen-head">
@@ -17,7 +61,7 @@ export async function renderCreateProject() {
           <a class="btn" href="#/projects">← К проектам</a>
         </div>
       </div>
-      <div class="card" style="max-width:600px;">
+      <div class="card member-pick-card">
         <div class="card-head"><h3>Новый проект</h3><span class="meta">PRJ-new</span></div>
         <form id="create-project-form">
           <div class="field">
@@ -34,11 +78,8 @@ export async function renderCreateProject() {
           </div>
           <div class="field">
             <label>Участники</label>
-            <div style="display:flex;gap:8px;margin-bottom:8px;">
-              <input type="text" id="member-input" placeholder="Иван Иванов" style="flex:1;">
-              <button type="button" class="btn" id="add-member-btn">Добавить</button>
-            </div>
-            <div id="members-list" style="font-size:11.5px;color:var(--ink-3);">Участники не добавлены</div>
+            <div class="member-pick">${groupHtml}</div>
+            <div class="hint" id="member-hint">${usersNote || "Отметьте галочками, кто входит в проект"}</div>
           </div>
           <div class="form-actions" style="border:none;padding-top:4px;margin-top:8px;">
             <button class="btn btn-primary" type="submit">Сохранить проект</button>
@@ -49,26 +90,53 @@ export async function renderCreateProject() {
       </div>
     </section>`;
 
-  const members = [];
-  const listEl = $main.querySelector("#members-list");
-  const inpEl = $main.querySelector("#member-input");
+  const form = $main.querySelector("#create-project-form");
+  const hint = $main.querySelector("#member-hint");
 
-  $main.querySelector("#add-member-btn").addEventListener("click", () => {
-    const val = inpEl.value.trim();
-    if (!val) return;
-    members.push(val);
-    inpEl.value = "";
-    listEl.textContent = members.join(", ");
-    listEl.style.color = "var(--ink)";
+  const membersInRole = (role) =>
+    [...form.querySelectorAll(`input[name="memberIds"][data-role="${role}"]`)];
+
+  const syncSelectAll = (role) => {
+    const allBtn = form.querySelector(`.member-pick__all[data-role="${role}"]`);
+    if (!allBtn) return;
+    const boxes = membersInRole(role);
+    const checked = boxes.filter(el => el.checked).length;
+    allBtn.checked = boxes.length > 0 && checked === boxes.length;
+    allBtn.indeterminate = checked > 0 && checked < boxes.length;
+  };
+
+  const updateHint = () => {
+    const n = form.querySelectorAll('input[name="memberIds"]:checked').length;
+    const base = usersNote || "Отметьте галочками, кто входит в проект";
+    hint.textContent = n ? `Выбрано: ${n}` : base;
+    groups.forEach(({ role }) => syncSelectAll(role));
+  };
+
+  form.querySelectorAll(".member-pick__all").forEach(allBtn => {
+    allBtn.addEventListener("change", () => {
+      const role = allBtn.dataset.role;
+      membersInRole(role).forEach(el => { el.checked = allBtn.checked; });
+      allBtn.indeterminate = false;
+      updateHint();
+    });
   });
 
-  $main.querySelector("#create-project-form").addEventListener("submit", async e => {
+  form.querySelectorAll('input[name="memberIds"]').forEach(el =>
+    el.addEventListener("change", updateHint)
+  );
+  updateHint();
+
+  form.addEventListener("submit", async e => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const btn = e.target.querySelector('button[type="submit"]');
+    const fd = new FormData(form);
+    const btn = form.querySelector('button[type="submit"]');
     const errBox = $main.querySelector("#proj-status");
     errBox.hidden = true;
     btn.disabled = true; btn.textContent = "Сохранение…";
+
+    const memberIds = [...form.querySelectorAll('input[name="memberIds"]:checked')]
+      .map(el => Number(el.value))
+      .filter(id => Number.isFinite(id) && id > 0);
 
     try {
       await api("/api/Projects", {
@@ -76,8 +144,7 @@ export async function renderCreateProject() {
         body: JSON.stringify({
           name: (fd.get("name") || "").toString().trim(),
           description: (fd.get("description") || "").toString().trim(),
-          repo: (fd.get("repo") || "").toString().trim(),
-          members
+          memberIds,
         })
       });
       location.hash = "#/projects";

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/components.css?v=filepick2">
+  <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/screens.css">
 </head>
 <body>
@@ -87,10 +87,11 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1h3a1 1 0 001-1V10"/></svg>
       <b id="crumb">Workspace</b>
     </div>
-    <div class="search">
+    <div class="search" id="global-search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-      <span>Поиск тикетов, проектов…</span>
+      <input id="global-search-input" type="search" placeholder="Поиск тикетов, проектов…" autocomplete="off" spellcheck="false">
       <kbd>⌘K</kbd>
+      <div class="search-drop" id="global-search-drop" hidden></div>
     </div>
     <div class="role-switcher" id="role-switcher" hidden></div>
     <div class="user-actions">

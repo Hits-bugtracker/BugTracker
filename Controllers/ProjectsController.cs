@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
+using BugTracker.DTOs;
 using BugTracker.Models;
 
 namespace BugTracker.Controllers;
@@ -29,11 +30,37 @@ public class ProjectsController : ControllerBase
 
     [Authorize(Roles = "Менеджер")]
     [HttpPost]
-    public async Task<ActionResult<Project>> CreateProject(Project project)
+    public async Task<ActionResult<Project>> CreateProject([FromBody] CreateProjectDto dto)
     {
+        if (string.IsNullOrWhiteSpace(dto.Name))
+            return BadRequest(new { message = "Название проекта обязательно" });
+
+        var project = new Project
+        {
+            Name = dto.Name.Trim(),
+            Description = (dto.Description ?? "").Trim(),
+        };
+
+        var memberIds = (dto.MemberIds ?? Array.Empty<int>()).Distinct().ToList();
+        if (memberIds.Count > 0)
+        {
+            var validIds = await _context.Users
+                .Where(u => memberIds.Contains(u.Id))
+                .Select(u => u.Id)
+                .ToListAsync();
+
+            foreach (var userId in validIds)
+                project.Members.Add(new ProjectMember { UserId = userId });
+        }
+
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetProjects), new { id = project.Id }, project);
+
+        var created = await _context.Projects
+            .Include(p => p.Members).ThenInclude(m => m.User)
+            .FirstAsync(p => p.Id == project.Id);
+
+        return CreatedAtAction(nameof(GetProjects), new { id = project.Id }, created);
     }
 
     [Authorize(Roles = "Менеджер")]

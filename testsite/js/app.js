@@ -5,6 +5,7 @@ import {
 } from "./dom.js";
 import { showApp, showLogin, renderNav, renderRoute } from "./router.js";
 import { api } from "./api.js";
+import { initSearch } from "./search.js";
 
 $showRegister.addEventListener("click", (e) => {
   e.preventDefault();
@@ -42,6 +43,7 @@ $loginForm.addEventListener("submit", async e => {
     });
     location.hash = "";
     showApp();
+    initSearch();
   } catch (err) {
     $loginError.hidden = false;
     $loginError.textContent = err.message || "Не удалось войти";
@@ -107,5 +109,7 @@ window.addEventListener("hashchange", () => {
   renderRoute();
 });
 
-if (isLoggedIn()) showApp();
-else showLogin();
+if (isLoggedIn()) {
+  showApp();
+  initSearch();
+} else showLogin();
