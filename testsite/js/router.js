@@ -1,6 +1,8 @@
 import { state, isLoggedIn } from "./state.js";
 import { $main, $sidebar, $userPill, $appPage, $loginPage, $loginForm, $loginError, $registerSection, $loginSection } from "./dom.js";
-import { esc } from "./utils.js";
+import { esc, isProjectMember } from "./utils.js";
+import { api } from "./api.js";
+import { getMyProjectsCache, setMyProjectsCache } from "./my-projects.js";
 import { renderList, renderOverdueList, renderClosedBugsList, renderDevDashboard } from "./views/list.js";
 import { renderCreate, renderCreateProject } from "./views/create.js";
 import { renderDetail, renderReplan, renderReopen, renderProjectDetail } from "./views/detail.js";
@@ -13,6 +15,7 @@ export function navItems() {
     { href: "#/closed", label: "Реестр закрытых", tag: "Искл." },
   ];
   if (role === "Менеджер") return [
+    { href: "#/new", label: "Создать тикет", tag: "Основной" },
     { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
     { href: "#/projects", label: "Вести проекты", tag: "Основной" },
     { href: "#/deadlines", label: "Контроль дедлайнов", tag: "Реакт." },
@@ -22,6 +25,45 @@ export function navItems() {
     { href: "#/work", label: "Мои тикеты", tag: "Основной" },
   ];
   return [{ href: "#/tickets", label: "Все тикеты", tag: null }];
+}
+
+function renderProjectsSlot(projects) {
+  const slot = $sidebar.querySelector("#side-projects");
+  if (!slot) return;
+  if (!projects.length) {
+    slot.innerHTML = `
+      <div class="side-label" style="margin-top:14px;">Мои проекты</div>
+      <div class="side-empty">Пока нет проектов</div>`;
+    return;
+  }
+  slot.innerHTML =
+    `<div class="side-label" style="margin-top:14px;">Мои проекты</div>` +
+    projects.map(p => {
+      const archived = p.isArchived || p.status === "В архиве";
+      return `<div class="side-project${archived ? " is-archived" : ""}" title="${esc(p.name)}">
+        <span class="side-project__mark" aria-hidden="true"></span>
+        <span class="side-project__name">${esc(p.name)}</span>
+      </div>`;
+    }).join("");
+}
+
+async function loadMyProjects() {
+  const uid = state.user?.userId;
+  if (!uid) {
+    renderProjectsSlot([]);
+    return;
+  }
+  try {
+    let projects = getMyProjectsCache();
+    if (!projects) {
+      const all = await api("/api/Projects") || [];
+      projects = all.filter(p => isProjectMember(p, uid));
+      setMyProjectsCache(projects);
+    }
+    renderProjectsSlot(projects);
+  } catch {
+    renderProjectsSlot([]);
+  }
 }
 
 export function renderNav() {
@@ -35,7 +77,9 @@ export function renderNav() {
         <span>${esc(it.label)}</span>
         ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
       </a>`;
-    }).join("");
+    }).join("") +
+    `<div id="side-projects"><div class="side-label" style="margin-top:14px;">Мои проекты</div><div class="side-empty">Загрузка…</div></div>`;
+  loadMyProjects();
 }
 
 export function showLogin() {

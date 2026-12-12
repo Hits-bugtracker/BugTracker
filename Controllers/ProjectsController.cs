@@ -39,6 +39,8 @@ public class ProjectsController : ControllerBase
         {
             Name = dto.Name.Trim(),
             Description = (dto.Description ?? "").Trim(),
+            Repo = (dto.Repo ?? "").Trim(),
+            Link = (dto.Link ?? "").Trim(),
         };
 
         var memberIds = (dto.MemberIds ?? Array.Empty<int>()).Distinct().ToList();

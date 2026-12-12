@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers, ticketWord, groupTicketsByProject } from "../utils.js";
 import { SEVERITY_LABELS } from "../config.js";
 
 const severityEl = s => s
@@ -95,26 +95,6 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
       const tickets = await api("/api/Tickets") || [];
       let activeTab = "to_plan";
 
-      const ticketWord = (n) => {
-        const abs = Math.abs(n) % 100;
-        const d = abs % 10;
-        if (abs > 10 && abs < 20) return "тикетов";
-        if (d === 1) return "тикет";
-        if (d >= 2 && d <= 4) return "тикета";
-        return "тикетов";
-      };
-
-      const groupByProject = (items) => {
-        const map = new Map();
-        for (const t of items) {
-          const id = t.project?.id ?? t.projectId ?? 0;
-          const name = t.project?.name || "Без проекта";
-          if (!map.has(id)) map.set(id, { id, name, tickets: [] });
-          map.get(id).tickets.push(t);
-        }
-        return [...map.values()];
-      };
-
       const ticketRow = (t) => `
         <tr class="clickable" data-id="${t.id}">
           <td class="id">${fmtId(t.id)}</td>
@@ -132,7 +112,7 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
         const toPlan = tickets.filter(t => t.status === "Created");
         const assigned = tickets.filter(t => t.status !== "Created" && t.status !== "Closed");
         const list = activeTab === "to_plan" ? toPlan : activeTab === "assigned" ? assigned : tickets;
-        const groups = groupByProject(list);
+        const groups = groupTicketsByProject(list);
 
         const blocks = list.length
           ? groups.map(g => `
@@ -296,9 +276,20 @@ export async function renderDevDashboard() {
 
   try {
     const all = await api("/api/Tickets") || [];
-    const uid = state.user?.userId;
-    const myTickets = uid ? all.filter(t => !t.assigneeId || t.assigneeId === uid) : all;
+    const uid = Number(state.user?.userId);
+    const myTickets = uid
+      ? all.filter(t => Number(t.assigneeId ?? t.assignee?.id) === uid)
+      : all;
     let filter = "active";
+
+    const ticketRow = (t) => `
+      <tr class="clickable" data-id="${t.id}">
+        <td class="id">${fmtId(t.id)}</td>
+        <td class="title">${esc(t.title)}</td>
+        <td>${prioEl(t.priority)}</td>
+        <td>${statusEl(t.status)}</td>
+        <td style="text-align:right;"><a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a></td>
+      </tr>`;
 
     const renderView = () => {
       const rework = myTickets.filter(t => t.status === "Rework");
@@ -309,13 +300,45 @@ export async function renderDevDashboard() {
 
       const map = { active, Rework: rework, Assigned: assigned, InProgress: inProgress, OnReview: onReview };
       const shown = map[filter] || active;
+      const groups = groupTicketsByProject(shown);
+
+      const blocks = shown.length
+        ? groups.map(g => `
+            <div class="project-block">
+              <div class="project-block__head">
+                <div>
+                  <div class="project-block__label">Проект</div>
+                  <h3>${esc(g.name)}</h3>
+                </div>
+                <div class="project-block__meta">
+                  <span class="mono">PRJ-${String(g.id).padStart(2, "0")}</span>
+                  <span class="project-block__count">${g.tickets.length} ${ticketWord(g.tickets.length)}</span>
+                </div>
+              </div>
+              <div class="table-wrap project-block__table">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th style="width:90px;">ID</th>
+                      <th>Название</th>
+                      <th style="width:110px;">Приоритет</th>
+                      <th style="width:140px;">Статус</th>
+                      <th style="width:120px;text-align:right;"></th>
+                    </tr>
+                  </thead>
+                  <tbody>${g.tickets.map(ticketRow).join("")}</tbody>
+                </table>
+              </div>
+            </div>`)
+          .join("")
+        : `<div class="table-wrap"><table class="table"><tbody><tr class="empty-row"><td>Нет тикетов в выбранной категории</td></tr></tbody></table></div>`;
 
       $main.innerHTML = `
         <section class="screen">
           <div class="screen-head">
             <div class="eyebrow">Основной сценарий</div>
             <h1>Мои тикеты</h1>
-            <div class="sub">Назначенные, в работе и на доработке</div>
+            <div class="sub">Актор: Разработчик · Тикеты сгруппированы по проектам</div>
           </div>
 
           <div class="stat-grid">
@@ -345,32 +368,7 @@ export async function renderDevDashboard() {
             <a class="tab ${filter === "OnReview" ? "is-active" : ""}" href="#" data-filter="OnReview">На проверке <span class="tab-count">${onReview.length}</span></a>
           </div>
 
-           <div class="table-wrap">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th style="width:90px;">ID</th>
-                  <th>Название</th>
-                  <th style="width:150px;">Проект</th>
-                  <th style="width:110px;">Приоритет</th>
-                  <th style="width:140px;">Статус</th>
-                  <th style="width:120px;text-align:right;"></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${shown.length ? shown.map(t => `
-                  <tr class="clickable" data-id="${t.id}">
-                    <td class="id">${fmtId(t.id)}</td>
-                    <td class="title">${esc(t.title)}</td>
-                    <td>${esc(t.project?.name || "—")}</td>
-                    <td>${prioEl(t.priority)}</td>
-                    <td>${statusEl(t.status)}</td>
-                    <td style="text-align:right;"><a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a></td>
-                  </tr>
-                `).join("") : `<tr class="empty-row"><td colspan="6">Нет тикетов в выбранной категории</td></tr>`}
-              </tbody>
-            </table>
-          </div>
+          <div class="project-blocks">${blocks}</div>
         </section>`;
 
       $main.querySelectorAll("[data-filter]").forEach(el => {

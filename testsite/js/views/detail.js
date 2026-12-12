@@ -62,8 +62,9 @@ export async function renderProjectDetail(id) {
               <div class="kv">
                 <div class="k">Статус</div><div class="v"><span class="st ${isArchived ? "rework" : "closed"}">${isArchived ? "В архиве" : "Активен"}</span></div>
                 <div class="k">Репозиторий</div><div class="v">${project.repo ? `<span class="mono">${esc(project.repo)}</span>` : "—"}</div>
+                <div class="k">Ссылка</div><div class="v">${project.link ? `<a class="mono" href="${esc(project.link)}" target="_blank" rel="noopener">${esc(project.link)}</a>` : "—"}</div>
+                <div class="k">Описание</div><div class="v">${project.description ? esc(project.description) : "—"}</div>
                 <div class="k">Участники</div><div class="v">${esc(members)}</div>
-                ${project.description ? `<div class="k">Описание</div><div class="v">${esc(project.description)}</div>` : ""}
               </div>
             </div>
           </div>

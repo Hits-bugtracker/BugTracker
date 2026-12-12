@@ -40,7 +40,15 @@ namespace BugTracker.Migrations
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Link")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Repo")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -124,7 +132,7 @@ namespace BugTracker.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int?>("AuthorId")
+                    b.Property<int>("AuthorId")
                         .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
@@ -300,7 +308,8 @@ namespace BugTracker.Migrations
                     b.HasOne("BugTracker.Models.User", "Author")
                         .WithMany()
                         .HasForeignKey("AuthorId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .IsRequired();
 
                     b.HasOne("BugTracker.Models.Project", "Project")
                         .WithMany("Tickets")

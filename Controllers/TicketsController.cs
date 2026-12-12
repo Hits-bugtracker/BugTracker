@@ -99,7 +99,7 @@ public class TicketsController : ControllerBase
         return Ok(ticket);
     }
 
-    [Authorize(Roles = "Тестировщик")]
+    [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost]
     [RequestSizeLimit(5_000_000)]
     [Consumes("multipart/form-data")]

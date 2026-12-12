@@ -1,7 +1,8 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtId } from "../utils.js";
+import { esc, fmtId, isProjectMember } from "../utils.js";
+import { invalidateMyProjects } from "../my-projects.js";
 
 export async function renderCreateProject() {
   $crumb.textContent = "Новый проект";
@@ -73,8 +74,12 @@ export async function renderCreateProject() {
             <textarea name="description" placeholder="Коротко о проекте"></textarea>
           </div>
           <div class="field">
-            <label>Ссылка на репозиторий <span class="opt">опционально</span></label>
-            <input type="text" name="repo" placeholder="https://github.com...">
+            <label>Репозиторий <span class="opt">опционально</span></label>
+            <input type="text" name="repo" placeholder="https://github.com/...">
+          </div>
+          <div class="field">
+            <label>Ссылка <span class="opt">опционально</span></label>
+            <input type="text" name="link" placeholder="https://…">
           </div>
           <div class="field">
             <label>Участники</label>
@@ -144,9 +149,12 @@ export async function renderCreateProject() {
         body: JSON.stringify({
           name: (fd.get("name") || "").toString().trim(),
           description: (fd.get("description") || "").toString().trim(),
+          repo: (fd.get("repo") || "").toString().trim(),
+          link: (fd.get("link") || "").toString().trim(),
           memberIds,
         })
       });
+      invalidateMyProjects();
       location.hash = "#/projects";
     } catch (err) {
       errBox.hidden = false;
@@ -156,19 +164,22 @@ export async function renderCreateProject() {
   });
 }
 export async function renderCreate() {
-  if (state.user.role !== "Тестировщик") {
-    $main.innerHTML = `<section class="screen"><div class="note err">Только тестировщик может создавать тикеты.</div></section>`;
+  const role = state.user?.role;
+  if (role !== "Тестировщик" && role !== "Менеджер") {
+    $main.innerHTML = `<section class="screen"><div class="note err">Создавать тикеты могут тестировщик и менеджер.</div></section>`;
     return;
   }
   $crumb.textContent = "Создать тикет";
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
   try {
-    const projects = await api("/api/Projects") || [];
+    const allProjects = await api("/api/Projects") || [];
+    const uid = state.user?.userId;
+    const mine = uid ? allProjects.filter(p => isProjectMember(p, uid)) : [];
+    const projects = mine.length ? mine : allProjects;
     const options = projects.length
       ? projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")
       : `<option value="">Нет проектов</option>`;
-
     $main.innerHTML = `
       <section class="screen">
         <div class="screen-head">
@@ -176,7 +187,7 @@ export async function renderCreate() {
             <div>
               <div class="eyebrow">Основной сценарий</div>
               <h1>Создать тикет</h1>
-              <div class="sub">Актор: Тестировщик</div>
+              <div class="sub">Актор: ${esc(role)}</div>
             </div>
           </div>
         </div>

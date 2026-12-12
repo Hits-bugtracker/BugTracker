@@ -21,6 +21,31 @@ export const statusEl = s =>
 export const prioEl = p =>
   p ? `<span class="prio ${PRIORITY_CLASS[p] || ""}">${esc(PRIORITY_LABELS[p] || p)}</span>` : `<span class="muted" style="color:var(--ink-4);">—</span>`;
 
+export function ticketWord(n) {
+  const abs = Math.abs(n) % 100;
+  const d = abs % 10;
+  if (abs > 10 && abs < 20) return "тикетов";
+  if (d === 1) return "тикет";
+  if (d >= 2 && d <= 4) return "тикета";
+  return "тикетов";
+}
+
+export function groupTicketsByProject(items) {
+  const map = new Map();
+  for (const t of items) {
+    const id = t.project?.id ?? t.projectId ?? 0;
+    const name = t.project?.name || "Без проекта";
+    if (!map.has(id)) map.set(id, { id, name, tickets: [] });
+    map.get(id).tickets.push(t);
+  }
+  return [...map.values()];
+}
+
+export function isProjectMember(project, userId) {
+  if (!userId || !Array.isArray(project?.members)) return false;
+  return project.members.some(m => Number(m.userId ?? m.user?.id ?? m.userId) === Number(userId));
+}
+
 /** Участники проекта с API: [{ user: { name } }] → "Анна, Игорь" */
 export function formatMembers(members) {
   if (!Array.isArray(members) || members.length === 0) return "—";

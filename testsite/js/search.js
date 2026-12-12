@@ -42,7 +42,7 @@ function search(q) {
 
   for (const p of projects) {
     const idLabel = `PRJ-${String(p.id).padStart(2, "0")}`;
-    if (match(query, p.name, p.description, p.repo, idLabel, String(p.id))) {
+    if (match(query, p.name, p.description, p.repo, p.link, idLabel, String(p.id))) {
       items.push({
         type: "project",
         href: `#/projects/${p.id}`,
