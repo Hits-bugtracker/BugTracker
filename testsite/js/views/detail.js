@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS } from "../config.js";
 import { invalidateMyProjects } from "../my-projects.js";
 
@@ -35,7 +35,7 @@ export async function renderProjectDetail(id) {
     }
 
     const projectTickets = (tickets || []).filter(t => Number(t.projectId) === Number(id));
-    const members = formatMembers(project.members);
+    const membersHtml = formatMembersHtml(project.members);
     const isArchived = project.status === "В архиве" || project.isArchived;
     const isManager = state.user?.role === "Менеджер";
     const meId = Number(state.user?.userId);
@@ -112,7 +112,7 @@ export async function renderProjectDetail(id) {
                 <div class="k">Репозиторий</div><div class="v">${project.repo ? `<a class="mono" href="${esc(project.repo)}" target="_blank" rel="noopener">${esc(project.repo)}</a>` : "—"}</div>
                 <div class="k">Ссылка</div><div class="v">${project.link ? `<a class="mono" href="${esc(project.link)}" target="_blank" rel="noopener">${esc(project.link)}</a>` : "—"}</div>
                 <div class="k">Описание</div><div class="v">${project.description ? esc(project.description) : "—"}</div>
-                <div class="k">Участники</div><div class="v">${esc(members)}</div>
+                <div class="k members-k">Участники</div><div class="v members-v">${membersHtml}</div>
               </div>
             </div>
             ${isManager ? `

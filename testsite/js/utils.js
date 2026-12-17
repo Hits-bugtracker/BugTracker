@@ -46,17 +46,56 @@ export function isProjectMember(project, userId) {
   return project.members.some(m => Number(m.userId ?? m.user?.id ?? m.userId) === Number(userId));
 }
 
-/** Участники проекта с API: [{ user: { name } }] → "Анна, Игорь" */
+function memberParts(m) {
+  if (typeof m === "string") return { name: m.trim(), role: "" };
+  const name = String(m?.user?.name || m?.name || m?.email || "").trim();
+  const role = String(m?.user?.role || m?.role || "").trim();
+  return { name, role };
+}
+
+/** Участники проекта: "Анна · Тестировщик, Игорь · Разработчик" */
 export function formatMembers(members) {
   if (!Array.isArray(members) || members.length === 0) return "—";
-  const names = members
-    .map(m => {
-      if (typeof m === "string") return m;
-      return m?.user?.name || m?.name || m?.email || "";
-    })
-    .map(s => String(s).trim())
-    .filter(Boolean);
-  return names.length ? names.join(", ") : "—";
+  const parts = members
+    .map(memberParts)
+    .filter(p => p.name);
+  if (!parts.length) return "—";
+  return parts.map(p => (p.role ? `${p.name} · ${p.role}` : p.name)).join(", ");
+}
+
+/** HTML для карточки «Параметры»: 3 колонки ролей, как выбор участников */
+export function formatMembersHtml(members) {
+  if (!Array.isArray(members) || members.length === 0) return "—";
+  const parts = members.map(memberParts).filter(p => p.name);
+  if (!parts.length) return "—";
+
+  const groups = [
+    { role: "Менеджер", title: "Менеджеры" },
+    { role: "Тестировщик", title: "Тестировщики" },
+    { role: "Разработчик", title: "Разработчики" },
+  ];
+
+  return `<div class="member-pick members-readonly">${groups.map(({ role, title }) => {
+    const list = parts.filter(p => p.role === role);
+    const items = list.length
+      ? list.map((p, i) => `<div class="member-pick__item members-readonly__item"><span>${esc(p.name)}${i < list.length - 1 ? "," : "."}</span></div>`).join("")
+      : `<div class="member-pick__empty">Нет</div>`;
+    return `<div class="member-pick__group">
+      <div class="member-pick__title">
+        <span>${title}</span>
+        <span class="member-pick__count" title="Участников: ${list.length}">
+          <svg class="member-pick__count-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          ${list.length}
+        </span>
+      </div>
+      <div class="member-pick__list">${items}</div>
+    </div>`;
+  }).join("")}</div>`;
 }
 
 export function networkErrorMessage(err) {
