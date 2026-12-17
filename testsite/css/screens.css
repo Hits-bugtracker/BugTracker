@@ -64,6 +64,9 @@
   gap:16px;
   align-items:start;
 }
+.detail-grid--single{
+  grid-template-columns:minmax(0,520px);
+}
 .detail-left, .detail-right{
   display:flex;
   flex-direction:column;

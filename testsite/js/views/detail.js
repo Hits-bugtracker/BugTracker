@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugBodyHtml } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugDetailsHtml } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS } from "../config.js";
 import { invalidateMyProjects } from "../my-projects.js";
 
@@ -38,6 +38,7 @@ export async function renderProjectDetail(id) {
     const membersHtml = formatMembersHtml(project.members);
     const isArchived = project.status === "В архиве" || project.isArchived;
     const isManager = state.user?.role === "Менеджер";
+    const isDeveloper = state.user?.role === "Разработчик";
     const meId = Number(state.user?.userId);
     const memberIds = new Set(
       (project.members || []).map(m => Number(m.userId ?? m.user?.id)).filter(Boolean)
@@ -83,7 +84,8 @@ export async function renderProjectDetail(id) {
             </div>
           </div>
         </div>
-        <div class="detail-grid">
+        <div class="detail-grid${!isDeveloper ? "" : " detail-grid--single"}">
+          ${!isDeveloper ? `
           <div class="detail-left">
             <div class="card">
               <div class="card-head"><h3>Тикеты проекта</h3><span class="meta">${projectTickets.length}</span></div>
@@ -103,7 +105,7 @@ export async function renderProjectDetail(id) {
                 </table>
               </div>
             </div>
-          </div>
+          </div>` : ""}
           <div class="detail-right">
             <div class="card" id="project-view">
               <div class="card-head"><h3>Параметры проекта</h3></div>
@@ -368,17 +370,20 @@ export async function renderDetail(id) {
         <div class="detail-grid">
           <div class="detail-left">
             <div class="card">
-              <div class="card-head"><h3>Баг-репорт</h3><span class="meta">от тестировщика</span></div>
+              <div class="card-head"><h3>Баг-репорт</h3><span class="meta">${esc(t.author?.name || "от тестировщика")}</span></div>
               <div class="kv">
+                <div class="k">Тикет</div><div class="v"><b>${esc(t.title || fmtId(t.id))}</b></div>
                 <div class="k">Проект</div><div class="v">${esc(t.project?.name || "—")}</div>
                 <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
                 <div class="k">Приоритет</div><div class="v">${prioEl(t.priority)}</div>
                 <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
+                <div class="k">Автор</div><div class="v">${esc(t.author?.name || "—")}</div>
+                <div class="k">Исполнитель</div><div class="v">${esc(t.assignee?.name || "—")}</div>
+                <div class="k">Дедлайн</div><div class="v">${fmtDate(t.deadline)}</div>
+                <div class="k">Создан</div><div class="v">${fmtDate(t.createdAt)}</div>
               </div>
               <div class="divider"></div>
-              ${ticketBugBodyHtml(t)}
-              ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
-              ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
+              ${ticketBugDetailsHtml(t)}
             </div>
           </div>
 
@@ -504,9 +509,14 @@ export async function renderDetail(id) {
           <div class="detail-left">
             <div class="card">
               <div class="card-head"><h3>Баг</h3><span class="meta">${prioEl(t.priority)}</span></div>
-              ${ticketBugBodyHtml(t)}
-              ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
-              ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
+              <div class="kv">
+                <div class="k">Тикет</div><div class="v"><b>${esc(t.title || fmtId(t.id))}</b></div>
+                <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
+                <div class="k">Автор</div><div class="v">${esc(t.author?.name || "—")}</div>
+                <div class="k">Создан</div><div class="v">${fmtDate(t.createdAt)}</div>
+              </div>
+              <div class="divider"></div>
+              ${ticketBugDetailsHtml(t)}
               ${isAssigned ? `<div class="divider"></div><button class="btn btn-primary" id="start-work-btn" type="button">Принять в работу</button>` : ""}
             </div>
             <div class="card">
@@ -592,6 +602,45 @@ export async function renderDetail(id) {
   const s = t.solutions?.[0] || {};
   const canReview = (role === "Тестировщик" || role === "Менеджер") && t.status === "OnReview";
 
+  // Тестировщик смотрит тикет не на проверке — полная карточка бага, без пустого «Решения»
+  if (role === "Тестировщик" && !canReview) {
+    $main.innerHTML = `
+      <section class="screen">
+        <div class="screen-head">
+          <div class="screen-head-row">
+            <div>
+              <div class="eyebrow">Тикет · ${fmtId(t.id)}</div>
+              <h1>${esc(t.title)}</h1>
+              <div class="sub">${esc(t.project?.name || "—")} · ${statusEl(t.status)}</div>
+            </div>
+            <a class="btn" href="javascript:history.back()">← Назад</a>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-left">
+            <div class="card">
+              <div class="card-head"><h3>Баг</h3><span class="meta">${prioEl(t.priority)}</span></div>
+              ${ticketBugDetailsHtml(t)}
+            </div>
+          </div>
+          <div class="detail-right">
+            <div class="card">
+              <div class="card-head"><h3>Сводка</h3></div>
+              <div class="kv">
+                <div class="k">Проект</div><div class="v">${esc(t.project?.name || "—")}</div>
+                <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
+                <div class="k">Приоритет</div><div class="v">${prioEl(t.priority)}</div>
+                <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
+                <div class="k">Исполнитель</div><div class="v">${esc(t.assignee?.name || "—")}</div>
+                <div class="k">Дедлайн</div><div class="v">${fmtDate(t.deadline)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>`;
+    return;
+  }
+
   $main.innerHTML = `
     <section class="screen">
       <div class="screen-head">
@@ -618,7 +667,7 @@ export async function renderDetail(id) {
           </div>
           <div class="card">
             <div class="card-head"><h3>Описание бага</h3></div>
-            ${ticketBugBodyHtml(t)}
+            ${ticketBugDetailsHtml(t)}
           </div>
         </div>
 

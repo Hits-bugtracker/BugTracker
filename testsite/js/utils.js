@@ -23,6 +23,35 @@ export function ticketBugBodyHtml(t) {
     : `<div style="font-size:12.5px;color:var(--ink-4);">—</div>`;
 }
 
+function ticketBlock(label, body, pre = false) {
+  const text = String(body || "").trim();
+  if (!text) return "";
+  return `<div class="divider"></div>
+    <div style="font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-4);margin-bottom:6px;">${esc(label)}</div>
+    <div style="font-size:12.5px;line-height:1.6;color:var(--ink-2);${pre ? "white-space:pre-wrap;" : ""}">${esc(text)}</div>`;
+}
+
+/** Полное содержимое бага: описание, шаги, ожидание/факт, окружение, фото. */
+export function ticketBugDetailsHtml(t) {
+  const att = String(t?.attachments || "").trim();
+  const photo = att && att !== "embedded"
+    ? `<div class="divider"></div>
+      <div style="font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-4);margin-bottom:6px;">Фото</div>
+      <a class="media-frame" href="${esc(att)}" target="_blank" rel="noopener"><img src="${esc(att)}" alt="Вложение"></a>`
+    : (att === "embedded"
+      ? `<div class="divider"></div><div class="note">К тикету приложено фото.</div>`
+      : "");
+
+  return [
+    ticketBugBodyHtml(t),
+    ticketBlock("Шаги воспроизведения", t?.stepsToReproduce, true),
+    ticketBlock("Ожидаемый результат", t?.expectedResult),
+    ticketBlock("Фактический результат", t?.actualResult),
+    ticketBlock("Окружение", t?.environment),
+    photo,
+  ].join("");
+}
+
 export const statusEl = s =>
   `<span class="st ${STATUS_CLASS[s] || ""}">${esc(STATUS_LABELS[s] || s)}</span>`;
 
