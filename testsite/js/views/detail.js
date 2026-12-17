@@ -78,8 +78,8 @@ export async function renderProjectDetail(id) {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               ${isManager ? `<button class="btn btn-sm js-toggle-edit" type="button">Редактировать</button>
-              <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" type="button">${isArchived ? "Вернуть из архива" : "Архивировать"}</button>` : ""}
-              <a class="btn" href="#/projects">← К списку проектов</a>
+              <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" type="button">${isArchived ? "Вернуть из архива" : "Архивировать"}</button>
+              <a class="btn" href="#/projects">← К списку проектов</a>` : `<a class="btn" href="javascript:history.back()">← Назад</a>`}
             </div>
           </div>
         </div>

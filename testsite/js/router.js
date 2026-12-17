@@ -35,14 +35,17 @@ function renderProjectsSlot(projects) {
       <div class="side-empty">Пока нет проектов</div>`;
     return;
   }
+  const current = location.hash || "";
   slot.innerHTML =
     `<div class="side-label" style="margin-top:14px;">Мои проекты</div>` +
     projects.map(p => {
       const archived = p.isArchived || p.status === "В архиве";
-      return `<div class="side-project${archived ? " is-archived" : ""}" title="${esc(p.name)}">
+      const href = `#/projects/${p.id}`;
+      const active = current === href || current.startsWith(href + "/");
+      return `<a class="side-project${archived ? " is-archived" : ""}${active ? " is-active" : ""}" href="${href}" title="${esc(p.name)}">
         <span class="side-project__mark" aria-hidden="true"></span>
         <span class="side-project__name">${esc(p.name)}</span>
-      </div>`;
+      </a>`;
     }).join("");
 }
 
@@ -128,7 +131,6 @@ export async function renderRoute() {
     }
     if (path === "/projects") return renderList({ title: "Вести проекты", crumb: "Вести проекты", isProjects: true });
     if (path === "/projects/new") return renderCreateProject();
-    if (path.startsWith("/projects/")) return renderProjectDetail(Number(path.split("/")[2]));
     if (path === "/deadlines") { location.hash = "#/planning?tab=overdue"; return; }
     if (path.startsWith("/replan/")) return renderReplan(Number(path.split("/")[2]));
     if (path === "/closed-bugs") { location.hash = "#/planning?tab=closed"; return; }
@@ -144,6 +146,10 @@ export async function renderRoute() {
   if (path === "/closed") return renderList({ status: "Closed", title: "Реестр закрытых", crumb: "Реестр закрытых" });
   if (path.startsWith("/reopen/")) return renderReopen(Number(path.split("/")[2]));
   if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Все тикеты" });
+  if (path.startsWith("/projects/") && path !== "/projects/new") {
+    const pid = Number(path.split("/")[2]);
+    if (Number.isFinite(pid) && pid > 0) return renderProjectDetail(pid);
+  }
 
   const m = path.match(/^\/tickets\/(\d+)$/);
   if (m) return renderDetail(Number(m[1]));

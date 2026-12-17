@@ -253,6 +253,18 @@
   border-radius:var(--radius-xs);
   font-size:12.5px;
   color:var(--ink-2);
+  text-decoration:none;
+  cursor:pointer;
+}
+.side-project:hover{
+  background:var(--bg-hover);
+  color:var(--ink);
+}
+.side-project.is-active{
+  background:var(--bg-hover);
+}
+.side-project.is-active .side-project__mark{
+  background:var(--accent);
 }
 .side-project__mark{
   width:10px;
