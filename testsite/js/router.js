@@ -148,7 +148,9 @@ export async function renderRoute() {
   if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Все тикеты" });
   if (path.startsWith("/projects/") && path !== "/projects/new") {
     const pid = Number(path.split("/")[2]);
-    if (Number.isFinite(pid) && pid > 0) return renderProjectDetail(pid);
+    if (Number.isFinite(pid) && pid > 0) {
+      return renderProjectDetail(pid, { openEdit: params.get("edit") === "1" });
+    }
   }
 
   const m = path.match(/^\/tickets\/(\d+)$/);

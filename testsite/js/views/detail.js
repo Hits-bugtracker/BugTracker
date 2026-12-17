@@ -19,7 +19,7 @@ function projectDevs(project) {
     .filter(u => u && u.role === "Разработчик");
 }
 
-export async function renderProjectDetail(id) {
+export async function renderProjectDetail(id, { openEdit = false } = {}) {
   $crumb.textContent = `PRJ-${String(id).padStart(2, "0")}`;
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
@@ -114,7 +114,15 @@ export async function renderProjectDetail(id) {
                 <div class="k">Репозиторий</div><div class="v">${project.repo ? `<a class="mono" href="${esc(project.repo)}" target="_blank" rel="noopener">${esc(project.repo)}</a>` : "—"}</div>
                 <div class="k">Ссылка</div><div class="v">${project.link ? `<a class="mono" href="${esc(project.link)}" target="_blank" rel="noopener">${esc(project.link)}</a>` : "—"}</div>
                 <div class="k">Описание</div><div class="v">${project.description ? esc(project.description) : "—"}</div>
-                <div class="k members-k">Участники</div><div class="v members-v">${membersHtml}</div>
+                <div class="k members-k">
+                  <span>Участники</span>
+                  ${isManager ? `<button class="members-cell__btn members-cell__btn--add js-add-members" type="button" title="Добавить участников" aria-label="Добавить участников">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                  </button>` : ""}
+                </div>
+                <div class="v members-v">${membersHtml}</div>
               </div>
             </div>
             ${isManager ? `
@@ -172,20 +180,26 @@ export async function renderProjectDetail(id) {
     const editCard = $main.querySelector("#project-edit");
     const toggleEdit = $main.querySelector(".js-toggle-edit");
     const cancelEdit = $main.querySelector(".js-cancel-edit");
+    const showEdit = () => {
+      if (!editCard || !viewCard) return;
+      editCard.hidden = false;
+      viewCard.hidden = true;
+      if (toggleEdit) toggleEdit.hidden = true;
+    };
+    const hideEdit = () => {
+      if (!editCard || !viewCard) return;
+      editCard.hidden = true;
+      viewCard.hidden = false;
+      if (toggleEdit) toggleEdit.hidden = false;
+    };
     if (toggleEdit && editCard && viewCard) {
-      toggleEdit.addEventListener("click", () => {
-        editCard.hidden = false;
-        viewCard.hidden = true;
-        toggleEdit.hidden = true;
-      });
+      toggleEdit.addEventListener("click", showEdit);
     }
+    $main.querySelector(".js-add-members")?.addEventListener("click", showEdit);
     if (cancelEdit && editCard && viewCard && toggleEdit) {
-      cancelEdit.addEventListener("click", () => {
-        editCard.hidden = true;
-        viewCard.hidden = false;
-        toggleEdit.hidden = false;
-      });
+      cancelEdit.addEventListener("click", hideEdit);
     }
+    if (openEdit && isManager) showEdit();
 
     const editForm = $main.querySelector("#edit-project-form");
     if (editForm) {
