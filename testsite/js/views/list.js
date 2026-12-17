@@ -361,6 +361,7 @@ export async function renderDevDashboard() {
         <td class="id">${fmtId(t.id)}</td>
         <td class="title">${esc(t.title)}</td>
         <td>${prioEl(t.priority)}</td>
+        <td>${fmtDate(t.deadline)}</td>
         <td>${statusEl(t.status)}</td>
         <td style="text-align:right;"><a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a></td>
       </tr>`;
@@ -396,6 +397,7 @@ export async function renderDevDashboard() {
                       <th style="width:90px;">ID</th>
                       <th>Название</th>
                       <th style="width:110px;">Приоритет</th>
+                      <th style="width:150px;">Дедлайн</th>
                       <th style="width:140px;">Статус</th>
                       <th style="width:120px;text-align:right;"></th>
                     </tr>
