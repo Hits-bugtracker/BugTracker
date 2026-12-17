@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtId, isProjectMember } from "../utils.js";
+import { esc, fmtId } from "../utils.js";
 import { invalidateMyProjects } from "../my-projects.js";
 
 export async function renderCreateProject() {
@@ -28,10 +28,12 @@ export async function renderCreateProject() {
     const roleKey = role.replace(/\s+/g, "-");
     const items = list.length
       ? list.map(u => {
-          const checked = u.id === meId ? "checked" : "";
+          const isMe = u.id === meId;
+          const checked = isMe ? "checked" : "";
+          const locked = isMe ? "disabled" : "";
           return `<label class="member-pick__item">
-            <input type="checkbox" name="memberIds" value="${u.id}" data-role="${esc(role)}" ${checked}>
-            <span>${esc(u.name)}</span>
+            <input type="checkbox" name="memberIds" value="${u.id}" data-role="${esc(role)}" ${checked} ${locked}>
+            <span>${esc(u.name)}${isMe ? " (вы)" : ""}</span>
           </label>`;
         }).join("")
       : `<div class="member-pick__empty">Нет пользователей</div>`;
@@ -84,7 +86,7 @@ export async function renderCreateProject() {
           <div class="field">
             <label>Участники</label>
             <div class="member-pick">${groupHtml}</div>
-            <div class="hint" id="member-hint">${usersNote || "Отметьте галочками, кто входит в проект"}</div>
+            <div class="hint" id="member-hint">${usersNote || "Вы всегда участник. Отметьте остальных галочками"}</div>
           </div>
           <div class="form-actions" style="border:none;padding-top:4px;margin-top:8px;">
             <button class="btn btn-primary" type="submit">Сохранить проект</button>
@@ -139,9 +141,13 @@ export async function renderCreateProject() {
     errBox.hidden = true;
     btn.disabled = true; btn.textContent = "Сохранение…";
 
-    const memberIds = [...form.querySelectorAll('input[name="memberIds"]:checked')]
-      .map(el => Number(el.value))
-      .filter(id => Number.isFinite(id) && id > 0);
+    // disabled self-checkbox не попадает в checked FormData — добавляем явно
+    const memberIds = [...new Set([
+      meId,
+      ...[...form.querySelectorAll('input[name="memberIds"]:checked')]
+        .map(el => Number(el.value))
+        .filter(id => Number.isFinite(id) && id > 0),
+    ])].filter(id => id > 0);
 
     try {
       await api("/api/Projects", {
@@ -173,13 +179,10 @@ export async function renderCreate() {
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
   try {
-    const allProjects = await api("/api/Projects") || [];
-    const uid = state.user?.userId;
-    const mine = uid ? allProjects.filter(p => isProjectMember(p, uid)) : [];
-    const projects = mine.length ? mine : allProjects;
+    const projects = (await api("/api/Projects") || []).filter(p => !p.isArchived);
     const options = projects.length
       ? projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")
-      : `<option value="">Нет проектов</option>`;
+      : `<option value="">Нет проектов, где вы участник</option>`;
     $main.innerHTML = `
       <section class="screen">
         <div class="screen-head">

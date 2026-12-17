@@ -36,6 +36,9 @@ public class TicketsController : ControllerBase
         return int.TryParse(raw, out var id) ? id : null;
     }
 
+    private Task<bool> IsProjectMemberAsync(int projectId, int userId) =>
+        _context.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.UserId == userId);
+
     private void AddAudit(int ticketId, string action, string details = "")
     {
         _context.TicketAuditLogs.Add(new TicketAuditLog
@@ -63,7 +66,11 @@ public class TicketsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetTickets([FromQuery] string? status)
     {
-        var query = TicketListQuery().AsQueryable();
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
+        var query = TicketListQuery()
+            .Where(t => _context.ProjectMembers.Any(m => m.ProjectId == t.ProjectId && m.UserId == uid));
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -89,11 +96,17 @@ public class TicketsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetTicket(int id)
     {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
         var ticket = await TicketDetailQuery()
             .AsSplitQuery()
             .FirstOrDefaultAsync(t => t.Id == id);
         if (ticket == null)
             return NotFound("Тикет не найден.");
+
+        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Нет доступа к тикету этого проекта" });
 
         ticket.AuditLogs = ticket.AuditLogs.OrderByDescending(a => a.CreatedAt).ToList();
         return Ok(ticket);
@@ -110,9 +123,17 @@ public class TicketsController : ControllerBase
         if (dto.ProjectId <= 0)
             return BadRequest(new { message = "Выберите проект." });
 
-        var projectExists = await _context.Projects.AnyAsync(p => p.Id == dto.ProjectId);
-        if (!projectExists)
+        var project = await _context.Projects.FirstOrDefaultAsync(p => p.Id == dto.ProjectId);
+        if (project is null)
             return BadRequest(new { message = "Проект с таким ID не найден." });
+        if (project.IsArchived)
+            return BadRequest(new { message = "Нельзя создать тикет в архивном проекте." });
+
+        var authorId = CurrentUserId() ?? 0;
+        if (authorId == 0)
+            return Unauthorized(new { message = "Не удалось определить пользователя." });
+        if (!await IsProjectMemberAsync(dto.ProjectId, authorId))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта." });
 
         // Фото кладём прямо в Postgres (Attachments как data URL), а не в папку на диске
         string attachments = "";
@@ -152,10 +173,8 @@ public class TicketsController : ControllerBase
             ProjectId = dto.ProjectId,
             Attachments = attachments,
             Status = "Created",
-            AuthorId = CurrentUserId() ?? 0
+            AuthorId = authorId
         };
-        if (ticket.AuthorId == 0)
-            return Unauthorized(new { message = "Не удалось определить пользователя." });
 
         if (!string.IsNullOrWhiteSpace(dto.Priority) && Priorities.Contains(dto.Priority))
             ticket.Priority = NormalizePriority(dto.Priority);
@@ -174,8 +193,14 @@ public class TicketsController : ControllerBase
     [HttpPut("{id}/plan")]
     public async Task<IActionResult> PlanTicket(int id, [FromBody] PlanTicketDto dto)
     {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
+
+        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
 
         if (dto.Deadline < DateTime.UtcNow)
             return BadRequest("Дедлайн не может быть раньше текущей даты.");
@@ -190,11 +215,14 @@ public class TicketsController : ControllerBase
         if (assignee == null)
             return BadRequest("Исполнитель должен быть пользователем с ролью Разработчик.");
 
+        if (!await IsProjectMemberAsync(ticket.ProjectId, dto.AssigneeId))
+            return BadRequest("Ответственный должен быть участником проекта.");
+
         ticket.Priority = NormalizePriority(dto.Priority);
         ticket.PriorityReason = dto.PriorityReason;
         ticket.Deadline = dto.Deadline;
         ticket.AssigneeId = dto.AssigneeId;
-        ticket.AssignerId = CurrentUserId();
+        ticket.AssignerId = uid;
         ticket.Status = "Assigned";
 
         AddAudit(ticket.Id, "Assigned",
@@ -229,22 +257,21 @@ public class TicketsController : ControllerBase
         if (ticket.Status is not ("Assigned" or "InProgress" or "Rework"))
             return BadRequest("Решение можно добавить только для тикета в статусе Assigned, InProgress или Rework.");
 
-        if (string.IsNullOrWhiteSpace(dto.CommitLink) || string.IsNullOrWhiteSpace(dto.Release))
-            return BadRequest("Ссылка на коммит и релиз обязательны.");
+        if (string.IsNullOrWhiteSpace(dto.Description))
+            return BadRequest("Описание решения обязательно.");
 
         var solution = new Solution
         {
-            Description = dto.Description,
-            CommitLink = dto.CommitLink,
-            Release = dto.Release,
+            Description = dto.Description.Trim(),
+            CommitLink = (dto.CommitLink ?? "").Trim(),
+            Release = (dto.Release ?? "").Trim(),
             TicketId = id,
             AuthorId = CurrentUserId()
         };
 
         _context.Solutions.Add(solution);
         ticket.Status = "OnReview";
-        AddAudit(ticket.Id, "SolutionSubmitted",
-            $"Решение отправлено на проверку (коммит {dto.CommitLink}, релиз {dto.Release})");
+        AddAudit(ticket.Id, "SolutionSubmitted", "Решение отправлено на проверку");
         await _context.SaveChangesAsync();
         return Ok(solution);
     }
@@ -274,6 +301,30 @@ public class TicketsController : ControllerBase
             AddAudit(ticket.Id, "Reworked", $"Возврат на доработку: {dto.Comment}");
         }
 
+        await _context.SaveChangesAsync();
+        return Ok(ticket);
+    }
+
+    [Authorize(Roles = "Менеджер")]
+    [HttpPost("{id}/reopen")]
+    public async Task<IActionResult> ReopenTicket(int id, [FromBody] ReviewTicketDto? dto)
+    {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound("Тикет не найден.");
+        if (ticket.Status != "Closed")
+            return BadRequest("Повторно открыть можно только закрытый тикет.");
+        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
+
+        var reason = (dto?.Comment ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+            return BadRequest("Укажите причину повторного открытия.");
+
+        ticket.Status = "InProgress";
+        AddAudit(ticket.Id, "Reopened", reason);
         await _context.SaveChangesAsync();
         return Ok(ticket);
     }
