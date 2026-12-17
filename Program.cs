@@ -106,7 +106,20 @@ if (app.Environment.IsDevelopment())
 // app.UseHttpsRedirection();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // JS/CSS/html — без долгого кэша, иначе после деплоя браузер держит старый detail.js
+        var name = ctx.File.Name;
+        if (name.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-cache, must-revalidate";
+        }
+    }
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
