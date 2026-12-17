@@ -82,6 +82,7 @@ public class AuthController : ControllerBase
         if (!allowedRoles.Contains(request.Role))
             return BadRequest(new { message = "Недопустимая роль. Допустимые: Тестировщик, Менеджер, Разработчик" });
 
+        // Только аккаунт: в проекты не добавляем — «Мои проекты» пустые, пока менеджер не включит участника
         var user = new User
         {
             Name = request.Name,

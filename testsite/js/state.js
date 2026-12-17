@@ -1,3 +1,5 @@
+import { invalidateMyProjects } from "./my-projects.js";
+
 try { localStorage.removeItem("bt_mock_v2"); } catch {}
 
 export const state = {
@@ -8,6 +10,7 @@ export const state = {
 export function isLoggedIn() { return !!state.token && !!state.user; }
 
 export function saveSession(token, user) {
+  invalidateMyProjects();
   state.token = token;
   state.user = user;
   localStorage.setItem("bt_token", token);
@@ -15,6 +18,7 @@ export function saveSession(token, user) {
 }
 
 export function clearSession() {
+  invalidateMyProjects();
   state.token = null;
   state.user = null;
   localStorage.removeItem("bt_token");

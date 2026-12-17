@@ -1,8 +1,8 @@
 import { state, isLoggedIn } from "./state.js";
 import { $main, $sidebar, $userPill, $appPage, $loginPage, $loginForm, $loginError, $registerSection, $loginSection } from "./dom.js";
-import { esc, isProjectMember } from "./utils.js";
+import { esc } from "./utils.js";
 import { api } from "./api.js";
-import { getMyProjectsCache, setMyProjectsCache } from "./my-projects.js";
+import { getMyProjectsCache, setMyProjectsCache, invalidateMyProjects } from "./my-projects.js";
 import { renderList, renderOverdueList, renderClosedBugsList, renderDevDashboard } from "./views/list.js";
 import { renderCreate, renderCreateProject } from "./views/create.js";
 import { renderDetail, renderReplan, renderReopen, renderProjectDetail } from "./views/detail.js";
@@ -48,17 +48,18 @@ function renderProjectsSlot(projects) {
 }
 
 async function loadMyProjects() {
-  const uid = state.user?.userId;
+  const uid = Number(state.user?.userId);
   if (!uid) {
+    invalidateMyProjects();
     renderProjectsSlot([]);
     return;
   }
   try {
-    let projects = getMyProjectsCache();
+    // Кэш только своего userId; API — только проекты, где пользователь участник
+    let projects = getMyProjectsCache(uid);
     if (!projects) {
-      const all = await api("/api/Projects") || [];
-      projects = all.filter(p => isProjectMember(p, uid));
-      setMyProjectsCache(projects);
+      projects = await api("/api/Projects") || [];
+      setMyProjectsCache(uid, projects);
     }
     renderProjectsSlot(projects);
   } catch {

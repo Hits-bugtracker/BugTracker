@@ -1,13 +1,24 @@
-let cache = null;
+/** Кэш «Мои проекты» строго привязан к userId — чужой аккаунт его не увидит. */
+let cacheUserId = null;
+let cacheProjects = null;
 
 export function invalidateMyProjects() {
-  cache = null;
+  cacheUserId = null;
+  cacheProjects = null;
 }
 
-export function getMyProjectsCache() {
-  return cache;
+export function getMyProjectsCache(userId) {
+  const uid = Number(userId);
+  if (!uid || cacheUserId !== uid || !Array.isArray(cacheProjects)) return null;
+  return cacheProjects;
 }
 
-export function setMyProjectsCache(projects) {
-  cache = projects;
+export function setMyProjectsCache(userId, projects) {
+  const uid = Number(userId);
+  if (!uid) {
+    invalidateMyProjects();
+    return;
+  }
+  cacheUserId = uid;
+  cacheProjects = Array.isArray(projects) ? projects : [];
 }
