@@ -306,6 +306,26 @@ public class TicketsController : ControllerBase
     }
 
     [Authorize(Roles = "Менеджер")]
+    [HttpPost("{id}/close")]
+    public async Task<IActionResult> CloseTicket(int id)
+    {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
+        var ticket = await _context.Tickets.FindAsync(id);
+        if (ticket == null) return NotFound("Тикет не найден.");
+        if (ticket.Status == "Closed")
+            return BadRequest("Тикет уже закрыт.");
+        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
+
+        ticket.Status = "Closed";
+        AddAudit(ticket.Id, "Closed", "Тикет закрыт менеджером");
+        await _context.SaveChangesAsync();
+        return Ok(ticket);
+    }
+
+    [Authorize(Roles = "Менеджер,Тестировщик")]
     [HttpPost("{id}/reopen")]
     public async Task<IActionResult> ReopenTicket(int id, [FromBody] ReviewTicketDto? dto)
     {

@@ -203,6 +203,14 @@ export async function renderCreate() {
                 <select name="projectId" required>${options}</select>
               </div>
               <div class="field">
+                <label>Репозиторий GitHub</label>
+                <input type="text" id="ticket-project-repo" readonly tabindex="-1" value="—">
+              </div>
+              <div class="field">
+                <label>Ссылка</label>
+                <input type="text" id="ticket-project-link" readonly tabindex="-1" value="—">
+              </div>
+              <div class="field">
                 <label>Описание проблемы <span class="req">*</span></label>
                 <textarea name="description" required placeholder="Что пошло не так"></textarea>
               </div>
@@ -257,11 +265,25 @@ export async function renderCreate() {
 
     const form = $main.querySelector("#create-form");
     const statusBox = $main.querySelector("#create-status");
+    const projectSelect = form.querySelector('select[name="projectId"]');
+    const repoBox = $main.querySelector("#ticket-project-repo");
+    const linkBox = $main.querySelector("#ticket-project-link");
     const photoInput = form.querySelector('input[name="photo"]');
     const pickBtn = form.querySelector(".file-pick__btn");
     const pickName = form.querySelector(".file-pick__name");
     const previewBox = $main.querySelector("#photo-preview");
     const previewImg = previewBox.querySelector("img");
+
+    const renderProjectLinks = () => {
+      const p = projects.find(x => String(x.id) === String(projectSelect.value));
+      const repo = String(p?.repo ?? p?.Repo ?? "").trim();
+      const link = String(p?.link ?? p?.Link ?? "").trim();
+      repoBox.value = repo || "—";
+      linkBox.value = link || "—";
+    };
+    projectSelect.addEventListener("change", renderProjectLinks);
+    projectSelect.addEventListener("input", renderProjectLinks);
+    renderProjectLinks();
 
     pickBtn.addEventListener("click", () => photoInput.click());
     photoInput.addEventListener("change", () => {
@@ -326,6 +348,7 @@ export async function renderCreate() {
         pickName.classList.remove("is-set");
         previewBox.hidden = true;
         previewImg.removeAttribute("src");
+        renderProjectLinks();
       } catch (err) {
         statusBox.hidden = false;
         statusBox.className = "note err";

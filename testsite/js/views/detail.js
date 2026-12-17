@@ -248,7 +248,7 @@ export async function renderReplan(id) {
               <h1>Перепланирование</h1>
               <div class="sub">${esc(t.title)}</div>
             </div>
-            <a class="btn" href="#/deadlines">← Назад</a>
+            <a class="btn" href="#/planning?tab=overdue">← Назад</a>
           </div>
         </div>
 
@@ -320,7 +320,7 @@ export async function renderReplan(id) {
             assigneeId: Number(fd.get("assigneeId") || t.assigneeId),
           }),
         });
-        location.hash = "#/deadlines";
+        location.hash = "#/planning?tab=overdue";
       } catch (err) {
         statusBox.hidden = false;
         statusBox.textContent = "Ошибка: " + err.message;
@@ -421,6 +421,7 @@ export async function renderDetail(id) {
                 <div class="form-actions" style="border:none;padding-top:4px;">
                   <button class="btn btn-primary" type="submit" ${devs.length ? "" : "disabled"}>${isPlanned ? "Сохранить" : "Назначить"}</button>
                   <a class="btn" href="#/planning">Отмена</a>
+                  <button class="btn btn-danger-solid" type="button" id="close-ticket-btn">Закрыть тикет</button>
                 </div>
                 <div id="plan-status" class="note err" hidden style="margin-top:12px;"></div>
               </form>
@@ -431,6 +432,21 @@ export async function renderDetail(id) {
           </div>
         </div>
       </section>`;
+
+    $main.querySelector("#close-ticket-btn")?.addEventListener("click", async () => {
+      const statusBox = $main.querySelector("#plan-status");
+      const btn = $main.querySelector("#close-ticket-btn");
+      statusBox.hidden = true;
+      btn.disabled = true; btn.textContent = "Закрытие…";
+      try {
+        await api(`/api/Tickets/${t.id}/close`, { method: "POST" });
+        location.hash = "#/planning";
+      } catch (err) {
+        statusBox.hidden = false;
+        statusBox.textContent = "Ошибка: " + err.message;
+        btn.disabled = false; btn.textContent = "Закрыть тикет";
+      }
+    });
 
     $main.querySelector("#plan-form").addEventListener("submit", async e => {
       e.preventDefault();
@@ -697,6 +713,8 @@ export async function renderReopen(id) {
   $crumb.textContent = "Открыть заново";
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
+  const backHref = state.user?.role === "Менеджер" ? "#/planning?tab=closed" : "#/closed";
+
   try {
     const t = await api(`/api/Tickets/${id}`);
     $main.innerHTML = `
@@ -707,7 +725,7 @@ export async function renderReopen(id) {
               <div class="eyebrow">Повторное открытие · ${fmtId(t.id)}</div>
               <h1>Открыть заново</h1>
             </div>
-            <a class="btn" href="#/closed-bugs">← Назад</a>
+            <a class="btn" href="${backHref}">← Назад</a>
           </div>
         </div>
 
@@ -736,7 +754,7 @@ export async function renderReopen(id) {
                 </div>
                 <div class="form-actions" style="border:none;padding-top:4px;">
                   <button class="btn btn-primary" type="submit">Повторно открыть</button>
-                  <a class="btn" href="#/closed-bugs">Отмена</a>
+                  <a class="btn" href="${backHref}">Отмена</a>
                 </div>
               </form>
             </div>
@@ -755,7 +773,7 @@ export async function renderReopen(id) {
           method: "POST",
           body: JSON.stringify({ reason, comment: reason }),
         });
-        location.hash = "#/closed-bugs";
+        location.hash = backHref;
       } catch (err) {
         alert("Ошибка: " + err.message);
         btn.disabled = false; btn.textContent = "Повторно открыть";
