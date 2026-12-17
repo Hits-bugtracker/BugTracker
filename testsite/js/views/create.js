@@ -298,6 +298,7 @@ export async function renderCreate() {
       if (!description) return;
 
       const body = new FormData();
+      // title = первая строка description (для списков/поиска). В карточке бага title отдельно не показывают.
       body.append("title", description.split(/\r?\n/).map(s => s.trim()).find(Boolean)?.slice(0, 80) || "Без заголовка");
       body.append("description", description);
       body.append("stepsToReproduce", (fd.get("stepsToReproduce") || "").toString().trim());

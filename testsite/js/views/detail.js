@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugBodyHtml } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS } from "../config.js";
 import { invalidateMyProjects } from "../my-projects.js";
 
@@ -375,7 +375,7 @@ export async function renderDetail(id) {
                 <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
               </div>
               <div class="divider"></div>
-              <div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;">${esc(t.description)}</div>
+              ${ticketBugBodyHtml(t)}
               ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
               ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
             </div>
@@ -487,8 +487,7 @@ export async function renderDetail(id) {
           <div class="detail-left">
             <div class="card">
               <div class="card-head"><h3>Баг</h3><span class="meta">${prioEl(t.priority)}</span></div>
-              <div style="font-weight:600;margin-bottom:8px;">${esc(t.title)}</div>
-              <div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;">${esc(t.description)}</div>
+              ${ticketBugBodyHtml(t)}
               ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
               ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
               ${isAssigned ? `<div class="divider"></div><button class="btn btn-primary" id="start-work-btn" type="button">Принять в работу</button>` : ""}
@@ -511,6 +510,14 @@ export async function renderDetail(id) {
                 <div class="field">
                   <label>Описание решения <span class="req">*</span></label>
                   <textarea name="description" required ${!canWork ? "disabled" : ""} placeholder="Опишите внесённые исправления"></textarea>
+                </div>
+                <div class="field">
+                  <label>Коммит <span class="req">*</span></label>
+                  <input type="text" name="commitLink" required ${!canWork ? "disabled" : ""} placeholder="abc1234">
+                </div>
+                <div class="field">
+                  <label>Релиз <span class="req">*</span></label>
+                  <input type="text" name="release" required ${!canWork ? "disabled" : ""} placeholder="v1.0.5">
                 </div>
                 ${isAssigned ? `<div class="note" style="margin-bottom:12px;">Сначала примите тикет в работу.</div>` : ""}
                 <div class="form-actions" style="border:none;padding-top:4px;">
@@ -551,8 +558,8 @@ export async function renderDetail(id) {
           method: "POST",
           body: JSON.stringify({
             description: (fd.get("description") || "").toString().trim(),
-            commitLink: "",
-            release: "",
+            commitLink: (fd.get("commitLink") || "").toString().trim(),
+            release: (fd.get("release") || "").toString().trim(),
           }),
         });
         await renderDetail(t.id);
@@ -592,7 +599,7 @@ export async function renderDetail(id) {
           </div>
           <div class="card">
             <div class="card-head"><h3>Описание бага</h3></div>
-            <div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;">${esc(t.description)}</div>
+            ${ticketBugBodyHtml(t)}
           </div>
         </div>
 
