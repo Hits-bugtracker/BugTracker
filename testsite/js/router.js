@@ -17,6 +17,7 @@ export function navItems() {
   if (role === "Менеджер") return [
     { href: "#/new", label: "Создать тикет", tag: "Основной" },
     { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
+    { href: "#/review", label: "Проверить решение", tag: "Основной" },
     { href: "#/projects", label: "Вести проекты", tag: "Основной" },
     { href: "#/deadlines", label: "Контроль дедлайнов", tag: "Реакт." },
     { href: "#/closed-bugs", label: "Повторно открыть баг", tag: "Искл." },

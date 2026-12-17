@@ -345,7 +345,8 @@ export async function renderDetail(id) {
 
   const role = state.user.role;
 
-  if (role === "Менеджер") {
+  // OnReview — та же проверка решения, что у тестировщика (не экран планирования)
+  if (role === "Менеджер" && t.status !== "OnReview") {
     const project = t.projectId
       ? await api(`/api/Projects/${t.projectId}`).catch(() => null)
       : null;
@@ -573,7 +574,7 @@ export async function renderDetail(id) {
   }
 
   const s = t.solutions?.[0] || {};
-  const canReview = role === "Тестировщик" && t.status === "OnReview";
+  const canReview = (role === "Тестировщик" || role === "Менеджер") && t.status === "OnReview";
 
   $main.innerHTML = `
     <section class="screen">
@@ -595,6 +596,8 @@ export async function renderDetail(id) {
               <div class="k">Тикет</div><div class="v"><b>${esc(t.title)}</b></div>
               <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
               <div class="k">Описание</div><div class="v">${esc(s.description || "—")}</div>
+              <div class="k">Коммит</div><div class="v">${esc(s.commitLink || "—")}</div>
+              <div class="k">Релиз</div><div class="v">${esc(s.release || "—")}</div>
             </div>
           </div>
           <div class="card">

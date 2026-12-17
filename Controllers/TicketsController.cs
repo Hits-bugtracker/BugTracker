@@ -276,7 +276,7 @@ public class TicketsController : ControllerBase
         return Ok(solution);
     }
 
-    [Authorize(Roles = "Тестировщик")]
+    [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost("{id}/review")]
     public async Task<IActionResult> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
     {
