@@ -116,7 +116,9 @@ app.UseStaticFiles(new StaticFileOptions
             || name.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
             || name.Equals("index.html", StringComparison.OrdinalIgnoreCase))
         {
-            ctx.Context.Response.Headers.CacheControl = "no-cache, must-revalidate";
+            ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate, max-age=0";
+            ctx.Context.Response.Headers.Pragma = "no-cache";
+            ctx.Context.Response.Headers.Expires = "0";
         }
     }
 });

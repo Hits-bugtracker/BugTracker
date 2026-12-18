@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugBodyHtml } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugDetailsHtml } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS } from "../config.js";
 import { invalidateMyProjects } from "../my-projects.js";
 
@@ -19,7 +19,7 @@ function projectDevs(project) {
     .filter(u => u && u.role === "Разработчик");
 }
 
-export async function renderProjectDetail(id) {
+export async function renderProjectDetail(id, { openEdit = false } = {}) {
   $crumb.textContent = `PRJ-${String(id).padStart(2, "0")}`;
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
@@ -38,6 +38,7 @@ export async function renderProjectDetail(id) {
     const membersHtml = formatMembersHtml(project.members);
     const isArchived = project.status === "В архиве" || project.isArchived;
     const isManager = state.user?.role === "Менеджер";
+    const isDeveloper = state.user?.role === "Разработчик";
     const meId = Number(state.user?.userId);
     const memberIds = new Set(
       (project.members || []).map(m => Number(m.userId ?? m.user?.id)).filter(Boolean)
@@ -78,12 +79,13 @@ export async function renderProjectDetail(id) {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               ${isManager ? `<button class="btn btn-sm js-toggle-edit" type="button">Редактировать</button>
-              <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" type="button">${isArchived ? "Вернуть из архива" : "Архивировать"}</button>` : ""}
-              <a class="btn" href="#/projects">← К списку проектов</a>
+              <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" type="button">${isArchived ? "Вернуть из архива" : "Архивировать"}</button>
+              <a class="btn" href="#/projects">← К списку проектов</a>` : `<a class="btn" href="javascript:history.back()">← Назад</a>`}
             </div>
           </div>
         </div>
-        <div class="detail-grid">
+        <div class="detail-grid${!isDeveloper ? "" : " detail-grid--single"}">
+          ${!isDeveloper ? `
           <div class="detail-left">
             <div class="card">
               <div class="card-head"><h3>Тикеты проекта</h3><span class="meta">${projectTickets.length}</span></div>
@@ -103,7 +105,7 @@ export async function renderProjectDetail(id) {
                 </table>
               </div>
             </div>
-          </div>
+          </div>` : ""}
           <div class="detail-right">
             <div class="card" id="project-view">
               <div class="card-head"><h3>Параметры проекта</h3></div>
@@ -112,7 +114,15 @@ export async function renderProjectDetail(id) {
                 <div class="k">Репозиторий</div><div class="v">${project.repo ? `<a class="mono" href="${esc(project.repo)}" target="_blank" rel="noopener">${esc(project.repo)}</a>` : "—"}</div>
                 <div class="k">Ссылка</div><div class="v">${project.link ? `<a class="mono" href="${esc(project.link)}" target="_blank" rel="noopener">${esc(project.link)}</a>` : "—"}</div>
                 <div class="k">Описание</div><div class="v">${project.description ? esc(project.description) : "—"}</div>
-                <div class="k members-k">Участники</div><div class="v members-v">${membersHtml}</div>
+                <div class="k members-k">
+                  <span>Участники</span>
+                  ${isManager ? `<button class="members-cell__btn members-cell__btn--add js-add-members" type="button" title="Добавить участников" aria-label="Добавить участников">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                  </button>` : ""}
+                </div>
+                <div class="v members-v">${membersHtml}</div>
               </div>
             </div>
             ${isManager ? `
@@ -170,20 +180,26 @@ export async function renderProjectDetail(id) {
     const editCard = $main.querySelector("#project-edit");
     const toggleEdit = $main.querySelector(".js-toggle-edit");
     const cancelEdit = $main.querySelector(".js-cancel-edit");
+    const showEdit = () => {
+      if (!editCard || !viewCard) return;
+      editCard.hidden = false;
+      viewCard.hidden = true;
+      if (toggleEdit) toggleEdit.hidden = true;
+    };
+    const hideEdit = () => {
+      if (!editCard || !viewCard) return;
+      editCard.hidden = true;
+      viewCard.hidden = false;
+      if (toggleEdit) toggleEdit.hidden = false;
+    };
     if (toggleEdit && editCard && viewCard) {
-      toggleEdit.addEventListener("click", () => {
-        editCard.hidden = false;
-        viewCard.hidden = true;
-        toggleEdit.hidden = true;
-      });
+      toggleEdit.addEventListener("click", showEdit);
     }
+    $main.querySelector(".js-add-members")?.addEventListener("click", showEdit);
     if (cancelEdit && editCard && viewCard && toggleEdit) {
-      cancelEdit.addEventListener("click", () => {
-        editCard.hidden = true;
-        viewCard.hidden = false;
-        toggleEdit.hidden = false;
-      });
+      cancelEdit.addEventListener("click", hideEdit);
     }
+    if (openEdit && isManager) showEdit();
 
     const editForm = $main.querySelector("#edit-project-form");
     if (editForm) {
@@ -248,7 +264,7 @@ export async function renderReplan(id) {
               <h1>Перепланирование</h1>
               <div class="sub">${esc(t.title)}</div>
             </div>
-            <a class="btn" href="#/deadlines">← Назад</a>
+            <a class="btn" href="#/planning?tab=overdue">← Назад</a>
           </div>
         </div>
 
@@ -320,7 +336,7 @@ export async function renderReplan(id) {
             assigneeId: Number(fd.get("assigneeId") || t.assigneeId),
           }),
         });
-        location.hash = "#/deadlines";
+        location.hash = "#/planning?tab=overdue";
       } catch (err) {
         statusBox.hidden = false;
         statusBox.textContent = "Ошибка: " + err.message;
@@ -345,7 +361,8 @@ export async function renderDetail(id) {
 
   const role = state.user.role;
 
-  if (role === "Менеджер") {
+  // OnReview — та же проверка решения, что у тестировщика (не экран планирования)
+  if (role === "Менеджер" && t.status !== "OnReview") {
     const project = t.projectId
       ? await api(`/api/Projects/${t.projectId}`).catch(() => null)
       : null;
@@ -367,17 +384,20 @@ export async function renderDetail(id) {
         <div class="detail-grid">
           <div class="detail-left">
             <div class="card">
-              <div class="card-head"><h3>Баг-репорт</h3><span class="meta">от тестировщика</span></div>
+              <div class="card-head"><h3>Баг-репорт</h3><span class="meta">${esc(t.author?.name || "от тестировщика")}</span></div>
               <div class="kv">
+                <div class="k">Тикет</div><div class="v"><b>${esc(t.title || fmtId(t.id))}</b></div>
                 <div class="k">Проект</div><div class="v">${esc(t.project?.name || "—")}</div>
                 <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
                 <div class="k">Приоритет</div><div class="v">${prioEl(t.priority)}</div>
                 <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
+                <div class="k">Автор</div><div class="v">${esc(t.author?.name || "—")}</div>
+                <div class="k">Исполнитель</div><div class="v">${esc(t.assignee?.name || "—")}</div>
+                <div class="k">Дедлайн</div><div class="v">${fmtDate(t.deadline)}</div>
+                <div class="k">Создан</div><div class="v">${fmtDate(t.createdAt)}</div>
               </div>
               <div class="divider"></div>
-              ${ticketBugBodyHtml(t)}
-              ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
-              ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
+              ${ticketBugDetailsHtml(t)}
             </div>
           </div>
 
@@ -420,6 +440,7 @@ export async function renderDetail(id) {
                 <div class="form-actions" style="border:none;padding-top:4px;">
                   <button class="btn btn-primary" type="submit" ${devs.length ? "" : "disabled"}>${isPlanned ? "Сохранить" : "Назначить"}</button>
                   <a class="btn" href="#/planning">Отмена</a>
+                  <button class="btn btn-danger-solid" type="button" id="close-ticket-btn">Закрыть тикет</button>
                 </div>
                 <div id="plan-status" class="note err" hidden style="margin-top:12px;"></div>
               </form>
@@ -430,6 +451,21 @@ export async function renderDetail(id) {
           </div>
         </div>
       </section>`;
+
+    $main.querySelector("#close-ticket-btn")?.addEventListener("click", async () => {
+      const statusBox = $main.querySelector("#plan-status");
+      const btn = $main.querySelector("#close-ticket-btn");
+      statusBox.hidden = true;
+      btn.disabled = true; btn.textContent = "Закрытие…";
+      try {
+        await api(`/api/Tickets/${t.id}/close`, { method: "POST" });
+        location.hash = "#/planning";
+      } catch (err) {
+        statusBox.hidden = false;
+        statusBox.textContent = "Ошибка: " + err.message;
+        btn.disabled = false; btn.textContent = "Закрыть тикет";
+      }
+    });
 
     $main.querySelector("#plan-form").addEventListener("submit", async e => {
       e.preventDefault();
@@ -487,9 +523,14 @@ export async function renderDetail(id) {
           <div class="detail-left">
             <div class="card">
               <div class="card-head"><h3>Баг</h3><span class="meta">${prioEl(t.priority)}</span></div>
-              ${ticketBugBodyHtml(t)}
-              ${t.stepsToReproduce ? `<div class="divider"></div><div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--ink-2);">${esc(t.stepsToReproduce)}</div>` : ""}
-              ${t.attachments && t.attachments !== "embedded" ? `<div class="divider"></div><a class="media-frame" href="${esc(t.attachments)}" target="_blank" rel="noopener"><img src="${esc(t.attachments)}" alt="Вложение"></a>` : ""}
+              <div class="kv">
+                <div class="k">Тикет</div><div class="v"><b>${esc(t.title || fmtId(t.id))}</b></div>
+                <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
+                <div class="k">Автор</div><div class="v">${esc(t.author?.name || "—")}</div>
+                <div class="k">Создан</div><div class="v">${fmtDate(t.createdAt)}</div>
+              </div>
+              <div class="divider"></div>
+              ${ticketBugDetailsHtml(t)}
               ${isAssigned ? `<div class="divider"></div><button class="btn btn-primary" id="start-work-btn" type="button">Принять в работу</button>` : ""}
             </div>
             <div class="card">
@@ -573,7 +614,46 @@ export async function renderDetail(id) {
   }
 
   const s = t.solutions?.[0] || {};
-  const canReview = role === "Тестировщик" && t.status === "OnReview";
+  const canReview = (role === "Тестировщик" || role === "Менеджер") && t.status === "OnReview";
+
+  // Тестировщик смотрит тикет не на проверке — полная карточка бага, без пустого «Решения»
+  if (role === "Тестировщик" && !canReview) {
+    $main.innerHTML = `
+      <section class="screen">
+        <div class="screen-head">
+          <div class="screen-head-row">
+            <div>
+              <div class="eyebrow">Тикет · ${fmtId(t.id)}</div>
+              <h1>${esc(t.title)}</h1>
+              <div class="sub">${esc(t.project?.name || "—")} · ${statusEl(t.status)}</div>
+            </div>
+            <a class="btn" href="javascript:history.back()">← Назад</a>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-left">
+            <div class="card">
+              <div class="card-head"><h3>Баг</h3><span class="meta">${prioEl(t.priority)}</span></div>
+              ${ticketBugDetailsHtml(t)}
+            </div>
+          </div>
+          <div class="detail-right">
+            <div class="card">
+              <div class="card-head"><h3>Сводка</h3></div>
+              <div class="kv">
+                <div class="k">Проект</div><div class="v">${esc(t.project?.name || "—")}</div>
+                <div class="k">Критичность</div><div class="v">${severityBadge(t.severity)}</div>
+                <div class="k">Приоритет</div><div class="v">${prioEl(t.priority)}</div>
+                <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
+                <div class="k">Исполнитель</div><div class="v">${esc(t.assignee?.name || "—")}</div>
+                <div class="k">Дедлайн</div><div class="v">${fmtDate(t.deadline)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>`;
+    return;
+  }
 
   $main.innerHTML = `
     <section class="screen">
@@ -595,11 +675,13 @@ export async function renderDetail(id) {
               <div class="k">Тикет</div><div class="v"><b>${esc(t.title)}</b></div>
               <div class="k">Статус</div><div class="v">${statusEl(t.status)}</div>
               <div class="k">Описание</div><div class="v">${esc(s.description || "—")}</div>
+              <div class="k">Коммит</div><div class="v">${esc(s.commitLink || "—")}</div>
+              <div class="k">Релиз</div><div class="v">${esc(s.release || "—")}</div>
             </div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Описание бага</h3></div>
-            ${ticketBugBodyHtml(t)}
+            ${ticketBugDetailsHtml(t)}
           </div>
         </div>
 
@@ -694,6 +776,8 @@ export async function renderReopen(id) {
   $crumb.textContent = "Открыть заново";
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
+  const backHref = state.user?.role === "Менеджер" ? "#/planning?tab=closed" : "#/closed";
+
   try {
     const t = await api(`/api/Tickets/${id}`);
     $main.innerHTML = `
@@ -704,7 +788,7 @@ export async function renderReopen(id) {
               <div class="eyebrow">Повторное открытие · ${fmtId(t.id)}</div>
               <h1>Открыть заново</h1>
             </div>
-            <a class="btn" href="#/closed-bugs">← Назад</a>
+            <a class="btn" href="${backHref}">← Назад</a>
           </div>
         </div>
 
@@ -733,7 +817,7 @@ export async function renderReopen(id) {
                 </div>
                 <div class="form-actions" style="border:none;padding-top:4px;">
                   <button class="btn btn-primary" type="submit">Повторно открыть</button>
-                  <a class="btn" href="#/closed-bugs">Отмена</a>
+                  <a class="btn" href="${backHref}">Отмена</a>
                 </div>
               </form>
             </div>
@@ -752,7 +836,7 @@ export async function renderReopen(id) {
           method: "POST",
           body: JSON.stringify({ reason, comment: reason }),
         });
-        location.hash = "#/closed-bugs";
+        location.hash = backHref;
       } catch (err) {
         alert("Ошибка: " + err.message);
         btn.disabled = false; btn.textContent = "Повторно открыть";

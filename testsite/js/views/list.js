@@ -8,7 +8,7 @@ const severityEl = s => s
   ? `<span class="prio ${s === "High" ? "high" : s === "Medium" ? "medium" : "low"}">${esc(SEVERITY_LABELS[s] || s)}</span>`
   : `<span style="color:var(--ink-4);">—</span>`;
 
-export async function renderList({ status, title, crumb, isManager, isProjects }) {
+export async function renderList({ status, title, crumb, isManager, isProjects, initialTab }) {
   $crumb.textContent = crumb;
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
@@ -93,25 +93,96 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
     }
     if (isManager) {
       const tickets = await api("/api/Tickets") || [];
-      let activeTab = "to_plan";
+      const now = new Date();
+      const allowedTabs = new Set(["to_plan", "assigned", "all", "overdue", "closed"]);
+      let activeTab = allowedTabs.has(initialTab) ? initialTab : "to_plan";
 
-      const ticketRow = (t) => `
-        <tr class="clickable" data-id="${t.id}">
-          <td class="id">${fmtId(t.id)}</td>
-          <td class="title">${esc(t.title)}</td>
-          <td>${prioEl(t.priority)}</td>
-          <td>${severityEl(t.severity)}</td>
-          <td>${esc(t.assignee?.name || "—")}</td>
-          <td>${statusEl(t.status)}</td>
-          <td style="text-align:right;">
-            <a class="btn btn-sm" href="#/tickets/${t.id}">${t.status === "Created" ? "Спланировать →" : "Открыть →"}</a>
-          </td>
-        </tr>`;
+      const ticketRow = (t) => {
+        if (activeTab === "overdue") {
+          return `
+            <tr class="clickable" data-id="${t.id}" data-href="#/replan/${t.id}">
+              <td class="id">${fmtId(t.id)}</td>
+              <td class="title">${esc(t.title)}</td>
+              <td>${esc(t.assignee?.name || "—")}</td>
+              <td style="color:var(--rose);font-weight:500;">${fmtDate(t.deadline)}</td>
+              <td><span class="st overdue">Просрочен</span></td>
+              <td style="text-align:right;">
+                <a class="btn btn-primary btn-sm" href="#/replan/${t.id}">Перепланировать</a>
+              </td>
+            </tr>`;
+        }
+        if (activeTab === "closed") {
+          return `
+            <tr class="clickable" data-id="${t.id}" data-href="#/reopen/${t.id}">
+              <td class="id">${fmtId(t.id)}</td>
+              <td class="title">${esc(t.title)}</td>
+              <td>${esc(t.assignee?.name || "—")}</td>
+              <td>${statusEl(t.status)}</td>
+              <td style="text-align:right;">
+                <a class="btn btn-sm" href="#/reopen/${t.id}">Открыть заново →</a>
+              </td>
+            </tr>`;
+        }
+        return `
+          <tr class="clickable" data-id="${t.id}" data-href="#/tickets/${t.id}">
+            <td class="id">${fmtId(t.id)}</td>
+            <td class="title">${esc(t.title)}</td>
+            <td>${prioEl(t.priority)}</td>
+            <td>${severityEl(t.severity)}</td>
+            <td>${esc(t.assignee?.name || "—")}</td>
+            <td>${statusEl(t.status)}</td>
+            <td style="text-align:right;">
+              <a class="btn btn-sm" href="#/tickets/${t.id}">${t.status === "Created" ? "Спланировать →" : "Открыть →"}</a>
+            </td>
+          </tr>`;
+      };
+
+      const tableHead = () => {
+        if (activeTab === "overdue") {
+          return `
+            <tr>
+              <th style="width:90px;">ID</th>
+              <th>Название</th>
+              <th style="width:160px;">Ответственный</th>
+              <th style="width:150px;">Дедлайн</th>
+              <th style="width:130px;">Признак</th>
+              <th style="width:160px;text-align:right;"></th>
+            </tr>`;
+        }
+        if (activeTab === "closed") {
+          return `
+            <tr>
+              <th style="width:90px;">ID</th>
+              <th>Название</th>
+              <th style="width:160px;">Разработчик</th>
+              <th style="width:130px;">Статус</th>
+              <th style="width:160px;text-align:right;"></th>
+            </tr>`;
+        }
+        return `
+          <tr>
+            <th style="width:90px;">ID</th>
+            <th>Название</th>
+            <th style="width:110px;">Приоритет</th>
+            <th style="width:120px;">Критичность</th>
+            <th style="width:150px;">Ответственный</th>
+            <th style="width:130px;">Статус</th>
+            <th style="width:150px;text-align:right;"></th>
+          </tr>`;
+      };
 
       const renderManagerView = () => {
         const toPlan = tickets.filter(t => t.status === "Created");
         const assigned = tickets.filter(t => t.status !== "Created" && t.status !== "Closed");
-        const list = activeTab === "to_plan" ? toPlan : activeTab === "assigned" ? assigned : tickets;
+        const allActive = tickets.filter(t => t.status !== "Closed");
+        const overdue = tickets.filter(t => t.deadline && t.status !== "Closed" && new Date(t.deadline) < now);
+        const closed = tickets.filter(t => t.status === "Closed");
+        const list =
+          activeTab === "to_plan" ? toPlan
+          : activeTab === "assigned" ? assigned
+          : activeTab === "overdue" ? overdue
+          : activeTab === "closed" ? closed
+          : allActive;
         const groups = groupTicketsByProject(list);
 
         const blocks = list.length
@@ -129,17 +200,7 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
                 </div>
                 <div class="table-wrap project-block__table">
                   <table class="table">
-                    <thead>
-                      <tr>
-                        <th style="width:90px;">ID</th>
-                        <th>Название</th>
-                        <th style="width:110px;">Приоритет</th>
-                        <th style="width:120px;">Критичность</th>
-                        <th style="width:150px;">Ответственный</th>
-                        <th style="width:130px;">Статус</th>
-                        <th style="width:150px;text-align:right;"></th>
-                      </tr>
-                    </thead>
+                    <thead>${tableHead()}</thead>
                     <tbody>
                       ${g.tickets.map(ticketRow).join("")}
                     </tbody>
@@ -162,14 +223,20 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
             </div>
 
             <div class="tabs">
-              <a class="tab ${activeTab === "to_plan" ? "is-active" : ""}" href="#" data-tab="to_plan">
+              <a class="tab ${activeTab === "to_plan" ? "is-active" : ""}" href="#/planning?tab=to_plan" data-tab="to_plan">
                 К планированию <span class="tab-count">${toPlan.length}</span>
               </a>
-              <a class="tab ${activeTab === "assigned" ? "is-active" : ""}" href="#" data-tab="assigned">
+              <a class="tab ${activeTab === "overdue" ? "is-active" : ""}" href="#/planning?tab=overdue" data-tab="overdue">
+                Просроченное <span class="tab-count">${overdue.length}</span>
+              </a>
+              <a class="tab ${activeTab === "assigned" ? "is-active" : ""}" href="#/planning?tab=assigned" data-tab="assigned">
                 Назначенные <span class="tab-count">${assigned.length}</span>
               </a>
-              <a class="tab ${activeTab === "all" ? "is-active" : ""}" href="#" data-tab="all">
-                Все <span class="tab-count">${tickets.length}</span>
+              <a class="tab ${activeTab === "closed" ? "is-active" : ""}" href="#/planning?tab=closed" data-tab="closed">
+                Закрытые <span class="tab-count">${closed.length}</span>
+              </a>
+              <a class="tab ${activeTab === "all" ? "is-active" : ""}" href="#/planning?tab=all" data-tab="all">
+                Все <span class="tab-count">${allActive.length}</span>
               </a>
             </div>
 
@@ -180,6 +247,8 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
           el.addEventListener("click", e => {
             e.preventDefault();
             activeTab = el.dataset.tab;
+            const url = `#/planning?tab=${activeTab}`;
+            if (location.hash !== url) history.replaceState(null, "", url);
             renderManagerView();
           });
         });
@@ -187,7 +256,7 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
         $main.querySelectorAll("tr.clickable").forEach(tr => {
           tr.addEventListener("click", e => {
             if (e.target.closest("a")) return;
-            location.hash = `#/tickets/${tr.dataset.id}`;
+            location.hash = tr.dataset.href || `#/tickets/${tr.dataset.id}`;
           });
         });
       };
@@ -210,12 +279,15 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
         { label: "", width: 140, align: "right", render: t => `<a class="btn btn-sm" href="#/tickets/${t.id}">Проверить →</a>` },
       ];
     } else if (status === "Closed") {
+      const canReopen = state.user?.role === "Тестировщик" || state.user?.role === "Менеджер";
       columns = [
         { label: "ID", width: 90, render: t => `<span class="mono">${fmtId(t.id)}</span>` },
         { label: "Название", render: t => `<span class="title">${esc(t.title)}</span>` },
         { label: "Разработчик", width: 160, render: t => esc(t.assignee?.name || "—") },
         { label: "Статус", width: 120, render: t => statusEl(t.status) },
-        { label: "", width: 140, align: "right", render: t => `<a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a>` },
+        { label: "", width: 160, align: "right", render: t => canReopen
+          ? `<a class="btn btn-sm" href="#/reopen/${t.id}">Открыть заново →</a>`
+          : `<a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a>` },
       ];
     } else {
       columns = [
@@ -263,7 +335,9 @@ export async function renderList({ status, title, crumb, isManager, isProjects }
     $main.querySelectorAll("tr.clickable").forEach(tr => {
       tr.addEventListener("click", e => {
         if (e.target.closest("a")) return;
-        location.hash = `#/tickets/${tr.dataset.id}`;
+        const canReopen = status === "Closed"
+          && (state.user?.role === "Тестировщик" || state.user?.role === "Менеджер");
+        location.hash = canReopen ? `#/reopen/${tr.dataset.id}` : `#/tickets/${tr.dataset.id}`;
       });
     });
   } catch (err) {
@@ -287,6 +361,7 @@ export async function renderDevDashboard() {
         <td class="id">${fmtId(t.id)}</td>
         <td class="title">${esc(t.title)}</td>
         <td>${prioEl(t.priority)}</td>
+        <td>${fmtDate(t.deadline)}</td>
         <td>${statusEl(t.status)}</td>
         <td style="text-align:right;"><a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a></td>
       </tr>`;
@@ -322,6 +397,7 @@ export async function renderDevDashboard() {
                       <th style="width:90px;">ID</th>
                       <th>Название</th>
                       <th style="width:110px;">Приоритет</th>
+                      <th style="width:150px;">Дедлайн</th>
                       <th style="width:140px;">Статус</th>
                       <th style="width:120px;text-align:right;"></th>
                     </tr>
@@ -393,105 +469,3 @@ export async function renderDevDashboard() {
   }
 }
 
-export async function renderOverdueList() {
-  $crumb.textContent = "Контроль дедлайнов";
-  $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
-  try {
-    const tickets = await api("/api/Tickets") || [];
-    const now = new Date();
-    const overdue = tickets.filter(t => t.deadline && t.status !== "Closed" && new Date(t.deadline) < now);
-
-    $main.innerHTML = `
-      <section class="screen">
-        <div class="screen-head">
-          <div class="eyebrow">Реактивный сценарий</div>
-          <h1>Контроль просроченного дедлайна</h1>
-          <div class="sub">Периодическая проверка · признак «Просрочен» вычисляется автоматически</div>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th style="width:90px;">ID</th>
-                <th>Название</th>
-                <th style="width:160px;">Ответственный</th>
-                <th style="width:150px;">Дедлайн</th>
-                <th style="width:130px;">Признак</th>
-                <th style="width:160px;text-align:right;"></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${overdue.length ? overdue.map(t => `
-                <tr class="clickable" data-id="${t.id}">
-                  <td class="id">${fmtId(t.id)}</td>
-                  <td class="title">${esc(t.title)}</td>
-                  <td>${esc(t.assignee?.name || "—")}</td>
-                  <td style="color:var(--rose);font-weight:500;">${fmtDate(t.deadline)}</td>
-                  <td><span class="st overdue">Просрочен</span></td>
-                  <td style="text-align:right;"><a class="btn btn-primary btn-sm" href="#/replan/${t.id}">Перепланировать</a></td>
-                </tr>
-              `).join("") : `<tr class="empty-row"><td colspan="6">Нет просроченных тикетов</td></tr>`}
-            </tbody>
-          </table>
-        </div>
-      </section>`;
-
-    $main.querySelectorAll("tr.clickable").forEach(tr => {
-      tr.addEventListener("click", e => {
-        if (e.target.closest("a")) return;
-        location.hash = `#/replan/${tr.dataset.id}`;
-      });
-    });
-  } catch (err) {
-    $main.innerHTML = `<section class="screen"><div class="note err">Не удалось загрузить: ${esc(err.message)}</div></section>`;
-  }
-}
-
-export async function renderClosedBugsList() {
-  $crumb.textContent = "Повторно открыть баг";
-  $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
-  try {
-    const tickets = await api("/api/Tickets?status=Closed") || [];
-    $main.innerHTML = `
-      <section class="screen">
-        <div class="screen-head">
-          <div class="eyebrow">Исключительный сценарий</div>
-          <h1>Повторно открыть закрытый баг</h1>
-          <div class="sub">Переход «Закрыт → В работе»</div>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th style="width:90px;">ID</th>
-                <th>Название</th>
-                <th style="width:160px;">Разработчик</th>
-                <th style="width:130px;">Статус</th>
-                <th style="width:160px;text-align:right;"></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tickets.length ? tickets.map(t => `
-                <tr class="clickable" data-id="${t.id}">
-                  <td class="id">${fmtId(t.id)}</td>
-                  <td class="title">${esc(t.title)}</td>
-                  <td>${esc(t.assignee?.name || "—")}</td>
-                  <td>${statusEl(t.status)}</td>
-                  <td style="text-align:right;"><a class="btn btn-sm" href="#/reopen/${t.id}">Открыть заново →</a></td>
-                </tr>
-              `).join("") : `<tr class="empty-row"><td colspan="5">Нет закрытых багов</td></tr>`}
-            </tbody>
-          </table>
-        </div>
-      </section>`;
-
-    $main.querySelectorAll("tr.clickable").forEach(tr => {
-      tr.addEventListener("click", e => {
-        if (e.target.closest("a")) return;
-        location.hash = `#/reopen/${tr.dataset.id}`;
-      });
-    });
-  } catch (err) {
-    $main.innerHTML = `<section class="screen"><div class="note err">Не удалось загрузить: ${esc(err.message)}</div></section>`;
-  }
-}

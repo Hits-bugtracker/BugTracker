@@ -3,7 +3,7 @@ import { $main, $sidebar, $userPill, $appPage, $loginPage, $loginForm, $loginErr
 import { esc } from "./utils.js";
 import { api } from "./api.js";
 import { getMyProjectsCache, setMyProjectsCache, invalidateMyProjects } from "./my-projects.js";
-import { renderList, renderOverdueList, renderClosedBugsList, renderDevDashboard } from "./views/list.js";
+import { renderList, renderDevDashboard } from "./views/list.js";
 import { renderCreate, renderCreateProject } from "./views/create.js";
 import { renderDetail, renderReplan, renderReopen, renderProjectDetail } from "./views/detail.js";
 
@@ -15,11 +15,10 @@ export function navItems() {
     { href: "#/closed", label: "Реестр закрытых", tag: "Искл." },
   ];
   if (role === "Менеджер") return [
+    { href: "#/projects", label: "Вести проекты", tag: "Основной" },
     { href: "#/new", label: "Создать тикет", tag: "Основной" },
     { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
-    { href: "#/projects", label: "Вести проекты", tag: "Основной" },
-    { href: "#/deadlines", label: "Контроль дедлайнов", tag: "Реакт." },
-    { href: "#/closed-bugs", label: "Повторно открыть баг", tag: "Искл." },
+    { href: "#/review", label: "Проверить решение", tag: "Основной" },
   ];
   if (role === "Разработчик") return [
     { href: "#/work", label: "Мои тикеты", tag: "Основной" },
@@ -36,14 +35,17 @@ function renderProjectsSlot(projects) {
       <div class="side-empty">Пока нет проектов</div>`;
     return;
   }
+  const current = location.hash || "";
   slot.innerHTML =
     `<div class="side-label" style="margin-top:14px;">Мои проекты</div>` +
     projects.map(p => {
       const archived = p.isArchived || p.status === "В архиве";
-      return `<div class="side-project${archived ? " is-archived" : ""}" title="${esc(p.name)}">
+      const href = `#/projects/${p.id}`;
+      const active = current === href || current.startsWith(href + "/");
+      return `<a class="side-project${archived ? " is-archived" : ""}${active ? " is-active" : ""}" href="${href}" title="${esc(p.name)}">
         <span class="side-project__mark" aria-hidden="true"></span>
         <span class="side-project__name">${esc(p.name)}</span>
-      </div>`;
+      </a>`;
     }).join("");
 }
 
@@ -119,14 +121,19 @@ export async function renderRoute() {
 
   // Маршруты Менеджера
   if (role === "Менеджер") {
-    if (path === "/planning") return renderList({ title: "Спланировать тикет", crumb: "Спланировать тикет", isManager: true });
+    if (path === "/planning") {
+      return renderList({
+        title: "Спланировать тикет",
+        crumb: "Спланировать тикет",
+        isManager: true,
+        initialTab: params.get("tab") || "to_plan",
+      });
+    }
     if (path === "/projects") return renderList({ title: "Вести проекты", crumb: "Вести проекты", isProjects: true });
     if (path === "/projects/new") return renderCreateProject();
-    if (path.startsWith("/projects/")) return renderProjectDetail(Number(path.split("/")[2]));
-    if (path === "/deadlines") return renderOverdueList();
+    if (path === "/deadlines") { location.hash = "#/planning?tab=overdue"; return; }
     if (path.startsWith("/replan/")) return renderReplan(Number(path.split("/")[2]));
-    if (path === "/closed-bugs") return renderClosedBugsList();
-    if (path.startsWith("/reopen/")) return renderReopen(Number(path.split("/")[2]));
+    if (path === "/closed-bugs") { location.hash = "#/planning?tab=closed"; return; }
   }
 
   // Маршруты Разработчика
@@ -137,7 +144,14 @@ export async function renderRoute() {
   if (path === "/new") return renderCreate();
   if (path === "/review") return renderList({ status: "OnReview", title: "Проверить решение бага", crumb: "Проверить решение" });
   if (path === "/closed") return renderList({ status: "Closed", title: "Реестр закрытых", crumb: "Реестр закрытых" });
+  if (path.startsWith("/reopen/")) return renderReopen(Number(path.split("/")[2]));
   if (path === "/tickets") return renderList({ status: params.get("status") || "", title: "Все тикеты", crumb: "Все тикеты" });
+  if (path.startsWith("/projects/") && path !== "/projects/new") {
+    const pid = Number(path.split("/")[2]);
+    if (Number.isFinite(pid) && pid > 0) {
+      return renderProjectDetail(pid, { openEdit: params.get("edit") === "1" });
+    }
+  }
 
   const m = path.match(/^\/tickets\/(\d+)$/);
   if (m) return renderDetail(Number(m[1]));
