@@ -65,11 +65,27 @@ namespace BugTracker.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Roles")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("000")
+                        .IsFixedLength();
+
                     b.HasKey("ProjectId", "UserId");
+
+                    b.HasIndex("ProjectId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ProjectMembers_OneLeadPerProject")
+                        .HasFilter("\"Roles\" LIKE '1__'");
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ProjectMembers");
+                    b.ToTable("ProjectMembers", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProjectMembers_Roles", "\"Roles\" ~ '^[01]{3}$'");
+                        });
                 });
 
             modelBuilder.Entity("BugTracker.Models.Solution", b =>
@@ -244,10 +260,6 @@ namespace BugTracker.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
 

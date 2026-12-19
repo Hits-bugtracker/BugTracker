@@ -21,6 +21,18 @@ public class AppDbContext : DbContext
             e.HasKey(x => new { x.ProjectId, x.UserId });
             e.HasOne(x => x.Project).WithMany(p => p.Members).HasForeignKey(x => x.ProjectId);
             e.HasOne(x => x.User).WithMany(u => u.ProjectMemberships).HasForeignKey(x => x.UserId);
+            e.Property(x => x.Roles)
+                .HasMaxLength(3)
+                .IsFixedLength()
+                .IsRequired()
+                .HasDefaultValue("000");
+            e.HasIndex(x => x.ProjectId)
+                .IsUnique()
+                .HasDatabaseName("IX_ProjectMembers_OneLeadPerProject")
+                .HasFilter("\"Roles\" LIKE '1__'");
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ProjectMembers_Roles",
+                "\"Roles\" ~ '^[01]{3}$'"));
         });
 
         modelBuilder.Entity<Ticket>(e =>

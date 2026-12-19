@@ -18,20 +18,15 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetUsers([FromQuery] string? role)
+    public async Task<IActionResult> GetUsers()
     {
-        var query = _context.Users.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(role))
-            query = query.Where(u => u.Role == role);
-
-        var users = await query
+        var users = await _context.Users
             .OrderBy(u => u.Name)
             .Select(u => new
             {
                 u.Id,
                 u.Name,
-                u.Email,
-                u.Role
+                u.Email
             })
             .ToListAsync();
 

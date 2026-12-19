@@ -48,7 +48,6 @@ public class AuthController : ControllerBase
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Role, user.Role),
             new Claim(ClaimTypes.Name, user.Name)
         };
 
@@ -64,8 +63,7 @@ public class AuthController : ControllerBase
             token = new JwtSecurityTokenHandler().WriteToken(token),
             userId = user.Id,
             name = user.Name,
-            email = user.Email,
-            role = user.Role
+            email = user.Email
         });
     }
 
@@ -78,16 +76,10 @@ public class AuthController : ControllerBase
         if (existingUser is not null)
             return BadRequest(new { message = "Пользователь с таким email уже существует" });
 
-        var allowedRoles = new[] { "Тестировщик", "Менеджер", "Разработчик" };
-        if (!allowedRoles.Contains(request.Role))
-            return BadRequest(new { message = "Недопустимая роль. Допустимые: Тестировщик, Менеджер, Разработчик" });
-
-        // Только аккаунт: в проекты не добавляем — «Мои проекты» пустые, пока менеджер не включит участника
         var user = new User
         {
             Name = request.Name,
-            Email = request.Email,
-            Role = request.Role
+            Email = request.Email
         };
 
         var hasher = new PasswordHasher<User>();

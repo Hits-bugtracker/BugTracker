@@ -211,12 +211,15 @@ public class TicketsController : ControllerBase
         if (!Priorities.Contains(dto.Priority))
             return BadRequest("Приоритет: Low, Normal, High или Urgent.");
 
-        var assignee = await _context.Users.FirstOrDefaultAsync(u => u.Id == dto.AssigneeId && u.Role == "Разработчик");
-        if (assignee == null)
-            return BadRequest("Исполнитель должен быть пользователем с ролью Разработчик.");
-
-        if (!await IsProjectMemberAsync(ticket.ProjectId, dto.AssigneeId))
+        var assigneeMember = await _context.ProjectMembers
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m => m.ProjectId == ticket.ProjectId && m.UserId == dto.AssigneeId);
+        if (assigneeMember?.User is null)
             return BadRequest("Ответственный должен быть участником проекта.");
+        if (!assigneeMember.Roles.EndsWith('1'))
+            return BadRequest("Исполнитель должен быть участником проекта с ролью Разработчик.");
+
+        var assignee = assigneeMember.User;
 
         ticket.Priority = NormalizePriority(dto.Priority);
         ticket.PriorityReason = dto.PriorityReason;

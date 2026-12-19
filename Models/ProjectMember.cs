@@ -8,4 +8,6 @@ public class ProjectMember
 
     public int UserId { get; set; }
     public User? User { get; set; }
+
+    public string Roles { get; set; } = "000";
 }
