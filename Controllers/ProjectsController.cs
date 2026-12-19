@@ -1,10 +1,11 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
 using BugTracker.DTOs;
 using BugTracker.Models;
+using BugTracker.Services;
 
 namespace BugTracker.Controllers;
 
@@ -30,23 +31,66 @@ public class ProjectsController : ControllerBase
         _context.Projects
             .Include(p => p.Members).ThenInclude(m => m.User);
 
+    private static bool TryGetRoleMasks(
+        IEnumerable<ProjectMemberInputDto>? members,
+        int currentUserId,
+        out Dictionary<int, string> roleMasks,
+        out string? error)
+    {
+        roleMasks = new Dictionary<int, string>();
+        error = null;
+
+        foreach (var member in members ?? Enumerable.Empty<ProjectMemberInputDto>())
+        {
+            if (member.UserId <= 0)
+            {
+                error = "Некорректный идентификатор участника";
+                return false;
+            }
+
+            if (roleMasks.ContainsKey(member.UserId))
+            {
+                error = $"Пользователь {member.UserId} указан несколько раз";
+                return false;
+            }
+
+            if (!ProjectRoleMask.TryToMask(member.Roles, out var mask))
+            {
+                error = "Допустимые роли: lead, tester, developer";
+                return false;
+            }
+
+            roleMasks.Add(member.UserId, mask);
+        }
+
+        if (!roleMasks.ContainsKey(currentUserId))
+            roleMasks.Add(currentUserId, "000");
+
+        if (roleMasks.Values.Count(mask => ProjectRoleMask.HasRole(mask, ProjectRole.Lead)) > 1)
+        {
+            error = "В проекте может быть только один лид";
+            return false;
+        }
+
+        return true;
+    }
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Project>>> GetProjects()
+    public async Task<ActionResult<IEnumerable<ProjectDto>>> GetProjects()
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
 
-        // Только проекты, где текущий пользователь — участник
         var projects = await ProjectsQuery()
             .Where(p => p.Members.Any(m => m.UserId == uid))
             .OrderBy(p => p.Name)
             .ToListAsync();
 
-        return projects;
+        return Ok(projects.Select(p => p.ToDto(uid.Value)).ToList());
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<Project>> GetProject(int id)
+    public async Task<ActionResult<ProjectDto>> GetProject(int id)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -56,18 +100,20 @@ public class ProjectsController : ControllerBase
         if (!project.Members.Any(m => m.UserId == uid))
             return Forbid();
 
-        return project;
+        return Ok(project.ToDto(uid.Value));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPost]
-    public async Task<ActionResult<Project>> CreateProject([FromBody] CreateProjectDto dto)
+    public async Task<ActionResult<ProjectDto>> CreateProject([FromBody] CreateProjectDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Name))
             return BadRequest(new { message = "Название проекта обязательно" });
 
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
+        if (!TryGetRoleMasks(dto.Members, uid.Value, out var roleMasks, out var roleError))
+            return BadRequest(new { message = roleError });
 
         var project = new Project
         {
@@ -77,31 +123,32 @@ public class ProjectsController : ControllerBase
             Link = (dto.Link ?? "").Trim(),
         };
 
-        var memberIds = (dto.MemberIds ?? Array.Empty<int>()).Distinct().ToList();
-        if (!memberIds.Contains(uid.Value))
-            memberIds.Add(uid.Value);
-
         var validIds = await _context.Users
-            .Where(u => memberIds.Contains(u.Id))
+            .Where(u => roleMasks.Keys.Contains(u.Id))
             .Select(u => u.Id)
             .ToListAsync();
+        if (validIds.Count != roleMasks.Count)
+            return BadRequest(new { message = "Один или несколько участников не найдены" });
 
         foreach (var userId in validIds)
-            project.Members.Add(new ProjectMember { UserId = userId });
-
-        if (project.Members.Count == 0)
-            return BadRequest(new { message = "Нужен хотя бы один участник проекта" });
+        {
+            project.Members.Add(new ProjectMember
+            {
+                UserId = userId,
+                Roles = roleMasks[userId]
+            });
+        }
 
         _context.Projects.Add(project);
         await _context.SaveChangesAsync();
 
         var created = await ProjectsQuery().FirstAsync(p => p.Id == project.Id);
-        return CreatedAtAction(nameof(GetProject), new { id = project.Id }, created);
+        return CreatedAtAction(nameof(GetProject), new { id = project.Id }, created.ToDto(uid.Value));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<Project>> UpdateProject(int id, [FromBody] CreateProjectDto dto)
+    public async Task<ActionResult<ProjectDto>> UpdateProject(int id, [FromBody] CreateProjectDto dto)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -119,34 +166,48 @@ public class ProjectsController : ControllerBase
         project.Repo = (dto.Repo ?? "").Trim();
         project.Link = (dto.Link ?? "").Trim();
 
-        if (dto.MemberIds is not null)
+        if (dto.Members is not null)
         {
-            var memberIds = dto.MemberIds.Distinct().ToList();
-            if (!memberIds.Contains(uid.Value))
-                memberIds.Add(uid.Value);
+            if (!TryGetRoleMasks(dto.Members, uid.Value, out var roleMasks, out var roleError))
+                return BadRequest(new { message = roleError });
 
             var validIds = await _context.Users
-                .Where(u => memberIds.Contains(u.Id))
+                .Where(u => roleMasks.Keys.Contains(u.Id))
                 .Select(u => u.Id)
                 .ToListAsync();
+            if (validIds.Count != roleMasks.Count)
+                return BadRequest(new { message = "Один или несколько участников не найдены" });
 
             var toRemove = project.Members.Where(m => !validIds.Contains(m.UserId)).ToList();
-            foreach (var m in toRemove)
-                _context.ProjectMembers.Remove(m);
+            foreach (var member in toRemove)
+                _context.ProjectMembers.Remove(member);
 
             var existing = project.Members.Select(m => m.UserId).ToHashSet();
-            foreach (var userId in validIds.Where(id => !existing.Contains(id)))
-                project.Members.Add(new ProjectMember { ProjectId = project.Id, UserId = userId });
+            foreach (var member in project.Members)
+            {
+                if (roleMasks.TryGetValue(member.UserId, out var mask))
+                    member.Roles = mask;
+            }
+
+            foreach (var userId in validIds.Where(userId => !existing.Contains(userId)))
+            {
+                project.Members.Add(new ProjectMember
+                {
+                    ProjectId = project.Id,
+                    UserId = userId,
+                    Roles = roleMasks[userId]
+                });
+            }
         }
 
         await _context.SaveChangesAsync();
         var updated = await ProjectsQuery().FirstAsync(p => p.Id == project.Id);
-        return Ok(updated);
+        return Ok(updated.ToDto(uid.Value));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPut("{id:int}/archive")]
-    public async Task<IActionResult> ArchiveProject(int id)
+    public async Task<ActionResult<ProjectDto>> ArchiveProject(int id)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -158,12 +219,15 @@ public class ProjectsController : ControllerBase
 
         project.IsArchived = !project.IsArchived;
         await _context.SaveChangesAsync();
-        return Ok(project);
+        return Ok(project.ToDto(uid.Value));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPost("{id:int}/members/{userId:int}")]
-    public async Task<IActionResult> AddMember(int id, int userId)
+    public async Task<ActionResult<ProjectMemberDto>> AddMember(
+        int id,
+        int userId,
+        [FromBody] UpdateProjectMemberDto dto)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -179,9 +243,25 @@ public class ProjectsController : ControllerBase
         if (project.Members.Any(m => m.UserId == userId))
             return Conflict(new { message = "Пользователь уже участник проекта" });
 
-        _context.ProjectMembers.Add(new ProjectMember { ProjectId = id, UserId = userId });
+        if (!ProjectRoleMask.TryToMask(dto.Roles, out var mask))
+            return BadRequest(new { message = "Допустимые роли: lead, tester, developer" });
+
+        if (ProjectRoleMask.HasRole(mask, ProjectRole.Lead)
+            && project.Members.Any(m => ProjectRoleMask.HasRole(m.Roles, ProjectRole.Lead)))
+        {
+            return BadRequest(new { message = "В проекте уже есть лид" });
+        }
+
+        var member = new ProjectMember
+        {
+            ProjectId = id,
+            UserId = userId,
+            Roles = mask,
+            User = user
+        };
+        _context.ProjectMembers.Add(member);
         await _context.SaveChangesAsync();
-        return Ok(new { projectId = id, userId });
+        return Ok(member.ToDto());
     }
 
     [Authorize(Roles = "Менеджер")]

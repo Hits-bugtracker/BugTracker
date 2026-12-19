@@ -12,8 +12,6 @@ using System.Text;
 
 namespace BugTracker.Controllers;
 
-public record LoginRequest(string Email, string Password);
-
 [ApiController]
 [Route("api/auth")]
 public class AuthController : ControllerBase
@@ -30,7 +28,7 @@ public class AuthController : ControllerBase
     /// <summary>Логин по пользователям из Azure Postgres, выдаёт JWT.</summary>
     [AllowAnonymous]
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request)
+    public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequest request)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
         if (user is null)
@@ -58,19 +56,19 @@ public class AuthController : ControllerBase
             expires: DateTime.UtcNow.AddDays(7),
             signingCredentials: creds);
 
-        return Ok(new
+        return Ok(new AuthResponseDto
         {
-            token = new JwtSecurityTokenHandler().WriteToken(token),
-            userId = user.Id,
-            name = user.Name,
-            email = user.Email
+            Token = new JwtSecurityTokenHandler().WriteToken(token),
+            UserId = user.Id,
+            Name = user.Name,
+            Email = user.Email
         });
     }
 
     /// <summary>Регистрация нового пользователя</summary>
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterDto request)
+    public async Task<ActionResult<RegisterResponseDto>> Register([FromBody] RegisterDto request)
     {
         var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
         if (existingUser is not null)
@@ -88,6 +86,10 @@ public class AuthController : ControllerBase
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        return Ok(new { message = "Пользователь успешно зарегистрирован", userId = user.Id });
+        return Ok(new RegisterResponseDto
+        {
+            Message = "Пользователь успешно зарегистрирован",
+            UserId = user.Id
+        });
     }
 }

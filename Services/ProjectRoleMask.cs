@@ -30,4 +30,43 @@ public static class ProjectRoleMask
 
         return result.ToArray();
     }
+
+    public static bool TryToMask(IEnumerable<string>? apiRoles, out string mask)
+    {
+        var roles = ProjectRole.None;
+
+        if (apiRoles is not null)
+        {
+            foreach (var apiRole in apiRoles)
+            {
+                if (string.IsNullOrWhiteSpace(apiRole))
+                {
+                    mask = "000";
+                    return false;
+                }
+
+                switch (apiRole.Trim().ToLowerInvariant())
+                {
+                    case "lead":
+                        roles |= ProjectRole.Lead;
+                        break;
+                    case "tester":
+                        roles |= ProjectRole.Tester;
+                        break;
+                    case "developer":
+                        roles |= ProjectRole.Developer;
+                        break;
+                    default:
+                        mask = "000";
+                        return false;
+                }
+            }
+        }
+
+        mask = ToMask(roles);
+        return true;
+    }
+
+    private static string ToMask(ProjectRole roles) =>
+        $"{(roles.HasFlag(ProjectRole.Lead) ? '1' : '0')}{(roles.HasFlag(ProjectRole.Tester) ? '1' : '0')}{(roles.HasFlag(ProjectRole.Developer) ? '1' : '0')}";
 }

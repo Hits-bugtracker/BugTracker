@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
+using BugTracker.DTOs;
 
 namespace BugTracker.Controllers;
 
@@ -18,15 +19,15 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetUsers()
+    public async Task<ActionResult<IEnumerable<UserDto>>> GetUsers()
     {
         var users = await _context.Users
             .OrderBy(u => u.Name)
-            .Select(u => new
+            .Select(u => new UserDto
             {
-                u.Id,
-                u.Name,
-                u.Email
+                Id = u.Id,
+                Name = u.Name,
+                Email = u.Email
             })
             .ToListAsync();
 

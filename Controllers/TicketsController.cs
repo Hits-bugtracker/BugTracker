@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -66,8 +66,11 @@ public class TicketsController : ControllerBase
         TicketListQuery()
             .Include(t => t.AuditLogs).ThenInclude(a => a.Actor);
 
+    private Task<Ticket> LoadTicketDetailsAsync(int id) =>
+        TicketDetailQuery().AsSplitQuery().FirstAsync(t => t.Id == id);
+
     [HttpGet]
-    public async Task<IActionResult> GetTickets([FromQuery] string? status)
+    public async Task<ActionResult<IEnumerable<TicketDto>>> GetTickets([FromQuery] string? status)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -86,18 +89,11 @@ public class TicketsController : ControllerBase
             .OrderByDescending(t => t.Id)
             .ToListAsync();
 
-        // В списке не тащим огромный base64 — полное фото только на карточке тикета
-        foreach (var t in tickets)
-        {
-            if (!string.IsNullOrEmpty(t.Attachments) && t.Attachments.StartsWith("data:", StringComparison.Ordinal))
-                t.Attachments = "embedded";
-        }
-
-        return Ok(tickets);
+        return Ok(tickets.Select(t => t.ToDto(false)).ToList());
     }
 
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetTicket(int id)
+    public async Task<ActionResult<TicketDto>> GetTicket(int id)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -111,15 +107,14 @@ public class TicketsController : ControllerBase
         if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Нет доступа к тикету этого проекта" });
 
-        ticket.AuditLogs = ticket.AuditLogs.OrderByDescending(a => a.CreatedAt).ToList();
-        return Ok(ticket);
+        return Ok(ticket.ToDto(true));
     }
 
     [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost]
     [RequestSizeLimit(5_000_000)]
     [Consumes("multipart/form-data")]
-    public async Task<IActionResult> CreateTicket([FromForm] CreateTicketDto dto)
+    public async Task<ActionResult<TicketDto>> CreateTicket([FromForm] CreateTicketDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Description))
             return BadRequest(new { message = "Описание обязательно." });
@@ -138,7 +133,6 @@ public class TicketsController : ControllerBase
         if (!await IsProjectMemberAsync(dto.ProjectId, authorId))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта." });
 
-        // Фото кладём прямо в Postgres (Attachments как data URL), а не в папку на диске
         string attachments = "";
         if (dto.Photo is { Length: > 0 })
         {
@@ -189,12 +183,13 @@ public class TicketsController : ControllerBase
             string.IsNullOrEmpty(attachments) ? "Тикет создан" : "Тикет создан (с фото)");
         await _context.SaveChangesAsync();
 
-        return Ok(ticket);
+        var created = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(created.ToDto(true));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPut("{id}/plan")]
-    public async Task<IActionResult> PlanTicket(int id, [FromBody] PlanTicketDto dto)
+    public async Task<ActionResult<TicketDto>> PlanTicket(int id, [FromBody] PlanTicketDto dto)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -230,12 +225,14 @@ public class TicketsController : ControllerBase
         AddAudit(ticket.Id, "Assigned",
             $"Назначен исполнитель «{assignee.Name}», приоритет {ticket.Priority}");
         await _context.SaveChangesAsync();
-        return Ok(ticket);
+
+        var updated = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(updated.ToDto(true));
     }
 
     [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/start")]
-    public async Task<IActionResult> StartTicket(int id)
+    public async Task<ActionResult<TicketDto>> StartTicket(int id)
     {
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
@@ -246,12 +243,14 @@ public class TicketsController : ControllerBase
         ticket.Status = "InProgress";
         AddAudit(ticket.Id, "Started", "Взят в работу");
         await _context.SaveChangesAsync();
-        return Ok(ticket);
+
+        var updated = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(updated.ToDto(true));
     }
 
     [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/solution")]
-    public async Task<IActionResult> AddSolution(int id, [FromBody] CreateSolutionDto dto)
+    public async Task<ActionResult<SolutionDto>> AddSolution(int id, [FromBody] CreateSolutionDto dto)
     {
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
@@ -275,12 +274,16 @@ public class TicketsController : ControllerBase
         ticket.Status = "OnReview";
         AddAudit(ticket.Id, "SolutionSubmitted", "Решение отправлено на проверку");
         await _context.SaveChangesAsync();
-        return Ok(solution);
+
+        var created = await _context.Solutions
+            .Include(s => s.Author)
+            .FirstAsync(s => s.Id == solution.Id);
+        return Ok(created.ToDto());
     }
 
     [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost("{id}/review")]
-    public async Task<IActionResult> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
+    public async Task<ActionResult<TicketDto>> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
     {
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
@@ -304,12 +307,14 @@ public class TicketsController : ControllerBase
         }
 
         await _context.SaveChangesAsync();
-        return Ok(ticket);
+
+        var updated = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(updated.ToDto(true));
     }
 
     [Authorize(Roles = "Менеджер")]
     [HttpPost("{id}/close")]
-    public async Task<IActionResult> CloseTicket(int id)
+    public async Task<ActionResult<TicketDto>> CloseTicket(int id)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -324,12 +329,14 @@ public class TicketsController : ControllerBase
         ticket.Status = "Closed";
         AddAudit(ticket.Id, "Closed", "Тикет закрыт менеджером");
         await _context.SaveChangesAsync();
-        return Ok(ticket);
+
+        var updated = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(updated.ToDto(true));
     }
 
     [Authorize(Roles = "Менеджер,Тестировщик")]
     [HttpPost("{id}/reopen")]
-    public async Task<IActionResult> ReopenTicket(int id, [FromBody] ReviewTicketDto? dto)
+    public async Task<ActionResult<TicketDto>> ReopenTicket(int id, [FromBody] ReviewTicketDto? dto)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -348,7 +355,9 @@ public class TicketsController : ControllerBase
         ticket.Status = "InProgress";
         AddAudit(ticket.Id, "Reopened", reason);
         await _context.SaveChangesAsync();
-        return Ok(ticket);
+
+        var updated = await LoadTicketDetailsAsync(ticket.Id);
+        return Ok(updated.ToDto(true));
     }
 
     private static string NormalizePriority(string priority) =>
