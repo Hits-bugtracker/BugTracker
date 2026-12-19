@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using BugTracker.Data;
 using BugTracker.Models;
 using BugTracker.DTOs;
+using BugTracker.Services;
 
 namespace BugTracker.Controllers;
 
@@ -24,10 +25,12 @@ public class TicketsController : ControllerBase
     };
 
     private readonly AppDbContext _context;
+    private readonly IProjectAccessService _projectAccess;
 
-    public TicketsController(AppDbContext context)
+    public TicketsController(AppDbContext context, IProjectAccessService projectAccess)
     {
         _context = context;
+        _projectAccess = projectAccess;
     }
 
     private int? CurrentUserId()
@@ -211,15 +214,11 @@ public class TicketsController : ControllerBase
         if (!Priorities.Contains(dto.Priority))
             return BadRequest("Приоритет: Low, Normal, High или Urgent.");
 
-        var assigneeMember = await _context.ProjectMembers
-            .Include(m => m.User)
-            .FirstOrDefaultAsync(m => m.ProjectId == ticket.ProjectId && m.UserId == dto.AssigneeId);
-        if (assigneeMember?.User is null)
+        var assignee = await _context.Users.FirstOrDefaultAsync(u => u.Id == dto.AssigneeId);
+        if (assignee is null)
             return BadRequest("Ответственный должен быть участником проекта.");
-        if (!assigneeMember.Roles.EndsWith('1'))
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, dto.AssigneeId, ProjectRole.Developer))
             return BadRequest("Исполнитель должен быть участником проекта с ролью Разработчик.");
-
-        var assignee = assigneeMember.User;
 
         ticket.Priority = NormalizePriority(dto.Priority);
         ticket.PriorityReason = dto.PriorityReason;

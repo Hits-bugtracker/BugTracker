@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using BugTracker.Data;
+using BugTracker.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +17,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
         npgsql => npgsql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
+builder.Services.AddScoped<IProjectAccessService, ProjectAccessService>();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
