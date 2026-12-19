@@ -87,15 +87,8 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    try
-    {
-        db.Database.Migrate();
-        DbSeeder.Seed(db);
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"[seed] пропущен: {ex.Message}");
-    }
+    db.Database.Migrate();
+    DbSeeder.Seed(db);
 }
 if (app.Environment.IsDevelopment())
 {

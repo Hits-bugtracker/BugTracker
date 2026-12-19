@@ -70,14 +70,27 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<ActionResult<RegisterResponseDto>> Register([FromBody] RegisterDto request)
     {
-        var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { message = "Имя обязательно" });
+
+        var email = request.Email?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email)
+            || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
+        {
+            return BadRequest(new { message = "Укажите корректный email" });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+            return BadRequest(new { message = "Пароль должен содержать не менее 8 символов" });
+
+        var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == email);
         if (existingUser is not null)
             return BadRequest(new { message = "Пользователь с таким email уже существует" });
 
         var user = new User
         {
-            Name = request.Name,
-            Email = request.Email
+            Name = request.Name.Trim(),
+            Email = email
         };
 
         var hasher = new PasswordHasher<User>();
