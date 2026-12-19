@@ -110,7 +110,6 @@ public class TicketsController : ControllerBase
         return Ok(ticket.ToDto(true));
     }
 
-    [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost]
     [RequestSizeLimit(5_000_000)]
     [Consumes("multipart/form-data")]
@@ -130,8 +129,8 @@ public class TicketsController : ControllerBase
         var authorId = CurrentUserId() ?? 0;
         if (authorId == 0)
             return Unauthorized(new { message = "Не удалось определить пользователя." });
-        if (!await IsProjectMemberAsync(dto.ProjectId, authorId))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта." });
+        if (!await _projectAccess.HasRoleAsync(dto.ProjectId, authorId, ProjectRole.Tester))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль тестировщика в этом проекте." });
 
         string attachments = "";
         if (dto.Photo is { Length: > 0 })
@@ -187,7 +186,6 @@ public class TicketsController : ControllerBase
         return Ok(created.ToDto(true));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPut("{id}/plan")]
     public async Task<ActionResult<TicketDto>> PlanTicket(int id, [FromBody] PlanTicketDto dto)
     {
@@ -197,8 +195,8 @@ public class TicketsController : ControllerBase
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
 
-        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте." });
 
         if (dto.Deadline < DateTime.UtcNow)
             return BadRequest("Дедлайн не может быть раньше текущей даты.");
@@ -230,12 +228,16 @@ public class TicketsController : ControllerBase
         return Ok(updated.ToDto(true));
     }
 
-    [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/start")]
     public async Task<ActionResult<TicketDto>> StartTicket(int id)
     {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Developer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль разработчика в этом проекте." });
 
         if (ticket.Status != "Assigned")
             return BadRequest("В работу можно взять только тикет в статусе Assigned.");
@@ -248,12 +250,16 @@ public class TicketsController : ControllerBase
         return Ok(updated.ToDto(true));
     }
 
-    [Authorize(Roles = "Разработчик")]
     [HttpPost("{id}/solution")]
     public async Task<ActionResult<SolutionDto>> AddSolution(int id, [FromBody] CreateSolutionDto dto)
     {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Developer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль разработчика в этом проекте." });
 
         if (ticket.Status is not ("Assigned" or "InProgress" or "Rework"))
             return BadRequest("Решение можно добавить только для тикета в статусе Assigned, InProgress или Rework.");
@@ -267,7 +273,7 @@ public class TicketsController : ControllerBase
             CommitLink = (dto.CommitLink ?? "").Trim(),
             Release = (dto.Release ?? "").Trim(),
             TicketId = id,
-            AuthorId = CurrentUserId()
+            AuthorId = uid
         };
 
         _context.Solutions.Add(solution);
@@ -281,12 +287,16 @@ public class TicketsController : ControllerBase
         return Ok(created.ToDto());
     }
 
-    [Authorize(Roles = "Тестировщик,Менеджер")]
     [HttpPost("{id}/review")]
     public async Task<ActionResult<TicketDto>> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
     {
+        var uid = CurrentUserId();
+        if (uid is null) return Unauthorized();
+
         var ticket = await _context.Tickets.FindAsync(id);
         if (ticket == null) return NotFound("Тикет не найден.");
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Tester))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль тестировщика в этом проекте." });
 
         if (ticket.Status != "OnReview")
             return BadRequest("Проверка возможна только для тикета в статусе OnReview.");
@@ -312,7 +322,6 @@ public class TicketsController : ControllerBase
         return Ok(updated.ToDto(true));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPost("{id}/close")]
     public async Task<ActionResult<TicketDto>> CloseTicket(int id)
     {
@@ -323,8 +332,8 @@ public class TicketsController : ControllerBase
         if (ticket == null) return NotFound("Тикет не найден.");
         if (ticket.Status == "Closed")
             return BadRequest("Тикет уже закрыт.");
-        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
+        if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте." });
 
         ticket.Status = "Closed";
         AddAudit(ticket.Id, "Closed", "Тикет закрыт менеджером");
@@ -334,7 +343,6 @@ public class TicketsController : ControllerBase
         return Ok(updated.ToDto(true));
     }
 
-    [Authorize(Roles = "Менеджер,Тестировщик")]
     [HttpPost("{id}/reopen")]
     public async Task<ActionResult<TicketDto>> ReopenTicket(int id, [FromBody] ReviewTicketDto? dto)
     {
@@ -345,8 +353,11 @@ public class TicketsController : ControllerBase
         if (ticket == null) return NotFound("Тикет не найден.");
         if (ticket.Status != "Closed")
             return BadRequest("Повторно открыть можно только закрытый тикет.");
-        if (!await IsProjectMemberAsync(ticket.ProjectId, uid.Value))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник проекта этого тикета." });
+
+        var isTester = await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Tester);
+        var isLead = await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Lead);
+        if (!isTester && !isLead)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида или тестировщика в этом проекте." });
 
         var reason = (dto?.Comment ?? "").Trim();
         if (string.IsNullOrWhiteSpace(reason))

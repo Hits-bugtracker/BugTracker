@@ -15,10 +15,12 @@ namespace BugTracker.Controllers;
 public class ProjectsController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly IProjectAccessService _projectAccess;
 
-    public ProjectsController(AppDbContext context)
+    public ProjectsController(AppDbContext context, IProjectAccessService projectAccess)
     {
         _context = context;
+        _projectAccess = projectAccess;
     }
 
     private int? CurrentUserId()
@@ -34,6 +36,7 @@ public class ProjectsController : ControllerBase
     private static bool TryGetRoleMasks(
         IEnumerable<ProjectMemberInputDto>? members,
         int currentUserId,
+        bool currentUserIsLead,
         out Dictionary<int, string> roleMasks,
         out string? error)
     {
@@ -66,9 +69,15 @@ public class ProjectsController : ControllerBase
         if (!roleMasks.ContainsKey(currentUserId))
             roleMasks.Add(currentUserId, "000");
 
-        if (roleMasks.Values.Count(mask => ProjectRoleMask.HasRole(mask, ProjectRole.Lead)) > 1)
+        if (currentUserIsLead)
         {
-            error = "В проекте может быть только один лид";
+            var creatorRoles = ProjectRoleMask.Parse(roleMasks[currentUserId]) | ProjectRole.Lead;
+            roleMasks[currentUserId] = ProjectRoleMask.ToMask(creatorRoles);
+        }
+
+        if (roleMasks.Values.Count(mask => ProjectRoleMask.HasRole(mask, ProjectRole.Lead)) != 1)
+        {
+            error = "В проекте должен быть только один лид";
             return false;
         }
 
@@ -103,7 +112,6 @@ public class ProjectsController : ControllerBase
         return Ok(project.ToDto(uid.Value));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPost]
     public async Task<ActionResult<ProjectDto>> CreateProject([FromBody] CreateProjectDto dto)
     {
@@ -112,7 +120,7 @@ public class ProjectsController : ControllerBase
 
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
-        if (!TryGetRoleMasks(dto.Members, uid.Value, out var roleMasks, out var roleError))
+        if (!TryGetRoleMasks(dto.Members, uid.Value, true, out var roleMasks, out var roleError))
             return BadRequest(new { message = roleError });
 
         var project = new Project
@@ -146,7 +154,6 @@ public class ProjectsController : ControllerBase
         return CreatedAtAction(nameof(GetProject), new { id = project.Id }, created.ToDto(uid.Value));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<ProjectDto>> UpdateProject(int id, [FromBody] CreateProjectDto dto)
     {
@@ -155,8 +162,8 @@ public class ProjectsController : ControllerBase
 
         var project = await ProjectsQuery().FirstOrDefaultAsync(p => p.Id == id);
         if (project is null) return NotFound(new { message = "Проект не найден" });
-        if (!project.Members.Any(m => m.UserId == uid))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта" });
+        if (!await _projectAccess.HasRoleAsync(id, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте" });
 
         if (string.IsNullOrWhiteSpace(dto.Name))
             return BadRequest(new { message = "Название проекта обязательно" });
@@ -168,7 +175,7 @@ public class ProjectsController : ControllerBase
 
         if (dto.Members is not null)
         {
-            if (!TryGetRoleMasks(dto.Members, uid.Value, out var roleMasks, out var roleError))
+            if (!TryGetRoleMasks(dto.Members, uid.Value, false, out var roleMasks, out var roleError))
                 return BadRequest(new { message = roleError });
 
             var validIds = await _context.Users
@@ -205,7 +212,6 @@ public class ProjectsController : ControllerBase
         return Ok(updated.ToDto(uid.Value));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPut("{id:int}/archive")]
     public async Task<ActionResult<ProjectDto>> ArchiveProject(int id)
     {
@@ -214,15 +220,14 @@ public class ProjectsController : ControllerBase
 
         var project = await ProjectsQuery().FirstOrDefaultAsync(p => p.Id == id);
         if (project is null) return NotFound(new { message = "Проект не найден" });
-        if (!project.Members.Any(m => m.UserId == uid))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта" });
+        if (!await _projectAccess.HasRoleAsync(id, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте" });
 
         project.IsArchived = !project.IsArchived;
         await _context.SaveChangesAsync();
         return Ok(project.ToDto(uid.Value));
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpPost("{id:int}/members/{userId:int}")]
     public async Task<ActionResult<ProjectMemberDto>> AddMember(
         int id,
@@ -234,8 +239,8 @@ public class ProjectsController : ControllerBase
 
         var project = await ProjectsQuery().FirstOrDefaultAsync(p => p.Id == id);
         if (project is null) return NotFound(new { message = "Проект не найден" });
-        if (!project.Members.Any(m => m.UserId == uid))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта" });
+        if (!await _projectAccess.HasRoleAsync(id, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте" });
 
         var user = await _context.Users.FindAsync(userId);
         if (user is null) return NotFound(new { message = "Пользователь не найден" });
@@ -264,7 +269,6 @@ public class ProjectsController : ControllerBase
         return Ok(member.ToDto());
     }
 
-    [Authorize(Roles = "Менеджер")]
     [HttpDelete("{id:int}/members/{userId:int}")]
     public async Task<IActionResult> RemoveMember(int id, int userId)
     {
@@ -273,8 +277,8 @@ public class ProjectsController : ControllerBase
 
         var project = await ProjectsQuery().FirstOrDefaultAsync(p => p.Id == id);
         if (project is null) return NotFound(new { message = "Проект не найден" });
-        if (!project.Members.Any(m => m.UserId == uid))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Вы не участник этого проекта" });
+        if (!await _projectAccess.HasRoleAsync(id, uid.Value, ProjectRole.Lead))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль лида в этом проекте" });
 
         if (userId == uid)
             return BadRequest(new { message = "Нельзя удалить себя из проекта" });

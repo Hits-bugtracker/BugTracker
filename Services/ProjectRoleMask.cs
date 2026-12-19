@@ -67,6 +67,6 @@ public static class ProjectRoleMask
         return true;
     }
 
-    private static string ToMask(ProjectRole roles) =>
+    public static string ToMask(ProjectRole roles) =>
         $"{(roles.HasFlag(ProjectRole.Lead) ? '1' : '0')}{(roles.HasFlag(ProjectRole.Tester) ? '1' : '0')}{(roles.HasFlag(ProjectRole.Developer) ? '1' : '0')}";
 }
