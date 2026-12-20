@@ -1,0 +1,35 @@
+name: bugtracker-local
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bugtracker
+      POSTGRES_USER: bugtracker
+      POSTGRES_PASSWORD: bugtracker-local-password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bugtracker -d bugtracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=bugtracker;Username=bugtracker;Password=bugtracker-local-password"
+      Jwt__Key: "local-only-jwt-key-0123456789-0123456789-0123456789"
+      Jwt__Issuer: "BugTracker"
+    ports:
+      - "127.0.0.1:${BUGTRACKER_PORT:-8080}:8080"
+
+volumes:
+       postgres_data:
+    
