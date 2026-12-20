@@ -36,6 +36,8 @@ export const PRIORITY_CLASS = {
 
 export const SEVERITY_LABELS = { Low: "Низкая", Medium: "Средняя", High: "Высокая" };
 
+export const ROLE_LABELS = { lead: "Лид", tester: "Тестировщик", developer: "Разработчик" };
+
 export const AUDIT_LABELS = {
   Created: "Создан",
   Assigned: "Назначен",

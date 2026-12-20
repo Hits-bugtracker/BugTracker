@@ -39,7 +39,7 @@ $loginForm.addEventListener("submit", async e => {
       }),
     });
     saveSession(res.token, {
-      userId: res.userId, name: res.name, email: res.email, role: res.role,
+      userId: res.userId, name: res.name, email: res.email,
     });
     location.hash = "";
     showApp();
@@ -64,7 +64,6 @@ $registerForm.addEventListener("submit", async e => {
     name: (fd.get("name") || "").toString().trim(),
     email: (fd.get("email") || "").toString().trim(),
     password: (fd.get("password") || "").toString(),
-    role: (fd.get("role") || "").toString(),
   };
 
   btn.disabled = true;

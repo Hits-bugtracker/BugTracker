@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers, ticketWord, groupTicketsByProject } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembers, ticketWord, groupTicketsByProject, hasRole } from "../utils.js";
 import { SEVERITY_LABELS } from "../config.js";
 
 const severityEl = s => s
@@ -23,7 +23,6 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
                 <div>
                   <div class="eyebrow">Основной сценарий</div>
                   <h1>Вести проекты</h1>
-                  <div class="sub">Актор: Менеджер</div>
                 </div>
                 <a class="btn btn-primary" href="#/projects/new">+ Создать проект</a>
               </div>
@@ -53,9 +52,9 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
                         <td>${esc(members)}</td>
                         <td style="text-align:right;white-space:nowrap;">
                           <a class="btn btn-sm" href="#/projects/${p.id}" style="margin-right:6px;">Открыть</a>
-                          <button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" data-id="${p.id}">
+                          ${hasRole(p, "lead") ? `<button class="btn btn-sm ${isArchived ? "" : "btn-danger"} js-archive" data-id="${p.id}">
                             ${isArchived ? "Вернуть" : "Архивировать"}
-                          </button>
+                          </button>` : ""}
                         </td>
                       </tr>`;
                   }).join("") : `<tr class="empty-row"><td colspan="6">Проектов пока нет</td></tr>`}
@@ -92,7 +91,9 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
       return;
     }
     if (isManager) {
-      const tickets = await api("/api/Tickets") || [];
+      const [allTickets, projects] = await Promise.all([api("/api/Tickets"), api("/api/Projects")]);
+      const leadProjectIds = new Set((projects || []).filter(p => hasRole(p, "lead")).map(p => p.id));
+      const tickets = (allTickets || []).filter(t => leadProjectIds.has(t.projectId));
       const now = new Date();
       const allowedTabs = new Set(["to_plan", "assigned", "all", "overdue", "closed"]);
       let activeTab = allowedTabs.has(initialTab) ? initialTab : "to_plan";
@@ -217,7 +218,7 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
                 <div>
                   <div class="eyebrow">Основной сценарий</div>
                   <h1>Спланировать тикет</h1>
-                  <div class="sub">Актор: Менеджер · Тикеты сгруппированы по проектам</div>
+                  <div class="sub">Актор: Лид · Тикеты сгруппированы по проектам</div>
                 </div>
               </div>
             </div>
@@ -266,7 +267,13 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
     }
 
     const q = status ? `?status=${status}` : "";
-    const tickets = await api(`/api/Tickets${q}`) || [];
+    const [allTickets, projects] = await Promise.all([api(`/api/Tickets${q}`), api("/api/Projects")]);
+    const projectById = new Map((projects || []).map(p => [p.id, p]));
+    const roleIn = (t, role) => hasRole(projectById.get(t.projectId), role);
+    const canReopen = t => roleIn(t, "lead") || roleIn(t, "tester");
+    const tickets = status === "OnReview"
+      ? (allTickets || []).filter(t => roleIn(t, "tester"))
+      : allTickets || [];
 
     let columns;
     if (status === "OnReview") {
@@ -279,13 +286,12 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
         { label: "", width: 140, align: "right", render: t => `<a class="btn btn-sm" href="#/tickets/${t.id}">Проверить →</a>` },
       ];
     } else if (status === "Closed") {
-      const canReopen = state.user?.role === "Тестировщик" || state.user?.role === "Менеджер";
       columns = [
         { label: "ID", width: 90, render: t => `<span class="mono">${fmtId(t.id)}</span>` },
         { label: "Название", render: t => `<span class="title">${esc(t.title)}</span>` },
         { label: "Разработчик", width: 160, render: t => esc(t.assignee?.name || "—") },
         { label: "Статус", width: 120, render: t => statusEl(t.status) },
-        { label: "", width: 160, align: "right", render: t => canReopen
+        { label: "", width: 160, align: "right", render: t => canReopen(t)
           ? `<a class="btn btn-sm" href="#/reopen/${t.id}">Открыть заново →</a>`
           : `<a class="btn btn-sm" href="#/tickets/${t.id}">Открыть →</a>` },
       ];
@@ -335,9 +341,10 @@ export async function renderList({ status, title, crumb, isManager, isProjects, 
     $main.querySelectorAll("tr.clickable").forEach(tr => {
       tr.addEventListener("click", e => {
         if (e.target.closest("a")) return;
-        const canReopen = status === "Closed"
-          && (state.user?.role === "Тестировщик" || state.user?.role === "Менеджер");
-        location.hash = canReopen ? `#/reopen/${tr.dataset.id}` : `#/tickets/${tr.dataset.id}`;
+        const t = tickets.find(x => String(x.id) === tr.dataset.id);
+        location.hash = status === "Closed" && canReopen(t)
+          ? `#/reopen/${tr.dataset.id}`
+          : `#/tickets/${tr.dataset.id}`;
       });
     });
   } catch (err) {

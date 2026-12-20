@@ -1,4 +1,4 @@
-import { STATUS_LABELS, STATUS_CLASS, PRIORITY_LABELS, PRIORITY_CLASS } from "./config.js";
+import { STATUS_LABELS, STATUS_CLASS, PRIORITY_LABELS, PRIORITY_CLASS, ROLE_LABELS } from "./config.js";
 
 export const esc = s => String(s ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -83,37 +83,31 @@ export function isProjectMember(project, userId) {
   return project.members.some(m => Number(m.userId ?? m.user?.id ?? m.userId) === Number(userId));
 }
 
-function memberParts(m) {
-  if (typeof m === "string") return { name: m.trim(), role: "" };
-  const name = String(m?.user?.name || m?.name || m?.email || "").trim();
-  const role = String(m?.user?.role || m?.role || "").trim();
-  return { name, role };
+export function hasRole(project, role) {
+  return project?.myRoles?.includes(role) ?? false;
 }
 
-/** Участники проекта: "Анна · Тестировщик, Игорь · Разработчик" */
+/** Участники проекта: "Анна · Тестировщик; Игорь · Лид, Разработчик" */
 export function formatMembers(members) {
   if (!Array.isArray(members) || members.length === 0) return "—";
-  const parts = members
-    .map(memberParts)
-    .filter(p => p.name);
-  if (!parts.length) return "—";
-  return parts.map(p => (p.role ? `${p.name} · ${p.role}` : p.name)).join(", ");
+  return members.map(m => {
+    const roles = (m.roles || []).map(r => ROLE_LABELS[r] || r).join(", ");
+    return roles ? `${m.name} · ${roles}` : m.name;
+  }).join("; ");
 }
 
 /** HTML для карточки «Параметры»: 3 колонки ролей, как выбор участников */
 export function formatMembersHtml(members) {
   if (!Array.isArray(members) || members.length === 0) return "—";
-  const parts = members.map(memberParts).filter(p => p.name);
-  if (!parts.length) return "—";
 
   const groups = [
-    { role: "Менеджер", title: "Менеджеры" },
-    { role: "Тестировщик", title: "Тестировщики" },
-    { role: "Разработчик", title: "Разработчики" },
+    { role: "lead", title: "Лид" },
+    { role: "tester", title: "Тестировщики" },
+    { role: "developer", title: "Разработчики" },
   ];
 
   return `<div class="member-pick members-readonly">${groups.map(({ role, title }) => {
-    const list = parts.filter(p => p.role === role);
+    const list = members.filter(m => m.roles?.includes(role));
     const items = list.length
       ? list.map((p, i) => `<div class="member-pick__item members-readonly__item"><span>${esc(p.name)}${i < list.length - 1 ? "," : "."}</span></div>`).join("")
       : `<div class="member-pick__empty">Нет</div>`;

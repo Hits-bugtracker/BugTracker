@@ -1,8 +1,56 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtId } from "../utils.js";
+import { esc, fmtId, hasRole } from "../utils.js";
 import { invalidateMyProjects } from "../my-projects.js";
+
+const ROLE_GROUPS = [
+  { role: "lead", title: "Лид" },
+  { role: "tester", title: "Тестировщики" },
+  { role: "developer", title: "Разработчики" },
+];
+
+export function memberPickHtml(users, rolesById, { meId, leadLocked = false, selectAll = false }) {
+  return ROLE_GROUPS.map(({ role, title }) => {
+    const isLead = role === "lead";
+    const list = isLead && leadLocked
+      ? users.filter(u => rolesById.get(u.id)?.includes("lead"))
+      : users;
+    const items = list.length
+      ? list.map(u => {
+          const checked = rolesById.get(u.id)?.includes(role) ? "checked" : "";
+          const locked = isLead && leadLocked ? "disabled" : "";
+          return `<label class="member-pick__item">
+            <input type="${isLead ? "radio" : "checkbox"}" name="role-${role}" value="${u.id}" ${checked} ${locked}>
+            <span>${esc(u.name)}${u.id === meId ? " (вы)" : ""}</span>
+          </label>`;
+        }).join("")
+      : `<div class="member-pick__empty">Нет пользователей</div>`;
+    const all = selectAll && !isLead && list.length
+      ? `<label class="member-pick__item member-pick__item--all">
+          <input type="checkbox" class="member-pick__all" data-role="${role}" aria-label="Выбрать всех: ${title}">
+          <span>Выбрать всех</span>
+        </label>`
+      : "";
+    return `<div class="member-pick__group">
+      <div class="member-pick__title">
+        <span>${title}</span>
+        <span class="member-pick__count">${list.length}</span>
+      </div>
+      <div class="member-pick__list">${all}${items}</div>
+    </div>`;
+  }).join("");
+}
+
+export function readMembers(form) {
+  const roles = new Map();
+  form.querySelectorAll('input[name^="role-"]:checked').forEach(el => {
+    const userId = Number(el.value);
+    if (!roles.has(userId)) roles.set(userId, []);
+    roles.get(userId).push(el.name.slice("role-".length));
+  });
+  return [...roles].map(([userId, list]) => ({ userId, roles: list }));
+}
 
 export async function renderCreateProject() {
   $crumb.textContent = "Новый проект";
@@ -16,41 +64,8 @@ export async function renderCreateProject() {
     usersNote = "Не удалось загрузить список пользователей: " + (err.message || "ошибка");
   }
 
-  const groups = [
-    { role: "Менеджер", title: "Менеджеры" },
-    { role: "Тестировщик", title: "Тестировщики" },
-    { role: "Разработчик", title: "Разработчики" },
-  ];
   const meId = Number(state.user?.userId);
-
-  const groupHtml = groups.map(({ role, title }) => {
-    const list = users.filter(u => u.role === role);
-    const roleKey = role.replace(/\s+/g, "-");
-    const items = list.length
-      ? list.map(u => {
-          const isMe = u.id === meId;
-          const checked = isMe ? "checked" : "";
-          const locked = isMe ? "disabled" : "";
-          return `<label class="member-pick__item">
-            <input type="checkbox" name="memberIds" value="${u.id}" data-role="${esc(role)}" ${checked} ${locked}>
-            <span>${esc(u.name)}${isMe ? " (вы)" : ""}</span>
-          </label>`;
-        }).join("")
-      : `<div class="member-pick__empty">Нет пользователей</div>`;
-    const selectAll = list.length
-      ? `<label class="member-pick__item member-pick__item--all">
-          <input type="checkbox" class="member-pick__all" data-role="${esc(role)}" aria-label="Выбрать всех: ${esc(title)}">
-          <span>Выбрать всех</span>
-        </label>`
-      : "";
-    return `<div class="member-pick__group" data-role-group="${esc(roleKey)}">
-      <div class="member-pick__title">
-        <span>${title}</span>
-        <span class="member-pick__count">${list.length}</span>
-      </div>
-      <div class="member-pick__list">${selectAll}${items}</div>
-    </div>`;
-  }).join("");
+  const groupHtml = memberPickHtml(users, new Map([[meId, ["lead"]]]), { meId, leadLocked: true, selectAll: true });
 
   $main.innerHTML = `
     <section class="screen">
@@ -59,7 +74,6 @@ export async function renderCreateProject() {
           <div>
             <div class="eyebrow">Основной сценарий · Создание</div>
             <h1>Новый проект</h1>
-            <div class="sub">Актор: Менеджер</div>
           </div>
           <a class="btn" href="#/projects">← К проектам</a>
         </div>
@@ -86,7 +100,7 @@ export async function renderCreateProject() {
           <div class="field">
             <label>Участники</label>
             <div class="member-pick">${groupHtml}</div>
-            <div class="hint" id="member-hint">${usersNote || "Вы всегда участник. Отметьте остальных галочками"}</div>
+            <div class="hint" id="member-hint"></div>
           </div>
           <div class="form-actions" style="border:none;padding-top:4px;margin-top:8px;">
             <button class="btn btn-primary" type="submit">Сохранить проект</button>
@@ -101,7 +115,7 @@ export async function renderCreateProject() {
   const hint = $main.querySelector("#member-hint");
 
   const membersInRole = (role) =>
-    [...form.querySelectorAll(`input[name="memberIds"][data-role="${role}"]`)];
+    [...form.querySelectorAll(`input[name="role-${role}"]`)];
 
   const syncSelectAll = (role) => {
     const allBtn = form.querySelector(`.member-pick__all[data-role="${role}"]`);
@@ -113,10 +127,9 @@ export async function renderCreateProject() {
   };
 
   const updateHint = () => {
-    const n = form.querySelectorAll('input[name="memberIds"]:checked').length;
-    const base = usersNote || "Отметьте галочками, кто входит в проект";
-    hint.textContent = n ? `Выбрано: ${n}` : base;
-    groups.forEach(({ role }) => syncSelectAll(role));
+    const n = readMembers(form).length;
+    hint.textContent = usersNote || `Вы — лид проекта. Участников: ${n}`;
+    ROLE_GROUPS.forEach(({ role }) => syncSelectAll(role));
   };
 
   form.querySelectorAll(".member-pick__all").forEach(allBtn => {
@@ -128,7 +141,7 @@ export async function renderCreateProject() {
     });
   });
 
-  form.querySelectorAll('input[name="memberIds"]').forEach(el =>
+  form.querySelectorAll('input[name^="role-"]').forEach(el =>
     el.addEventListener("change", updateHint)
   );
   updateHint();
@@ -141,14 +154,6 @@ export async function renderCreateProject() {
     errBox.hidden = true;
     btn.disabled = true; btn.textContent = "Сохранение…";
 
-    // disabled self-checkbox не попадает в checked FormData — добавляем явно
-    const memberIds = [...new Set([
-      meId,
-      ...[...form.querySelectorAll('input[name="memberIds"]:checked')]
-        .map(el => Number(el.value))
-        .filter(id => Number.isFinite(id) && id > 0),
-    ])].filter(id => id > 0);
-
     try {
       await api("/api/Projects", {
         method: "POST",
@@ -157,7 +162,7 @@ export async function renderCreateProject() {
           description: (fd.get("description") || "").toString().trim(),
           repo: (fd.get("repo") || "").toString().trim(),
           link: (fd.get("link") || "").toString().trim(),
-          memberIds,
+          members: readMembers(form),
         })
       });
       invalidateMyProjects();
@@ -170,19 +175,14 @@ export async function renderCreateProject() {
   });
 }
 export async function renderCreate() {
-  const role = state.user?.role;
-  if (role !== "Тестировщик" && role !== "Менеджер") {
-    $main.innerHTML = `<section class="screen"><div class="note err">Создавать тикеты могут тестировщик и менеджер.</div></section>`;
-    return;
-  }
   $crumb.textContent = "Создать тикет";
   $main.innerHTML = `<section class="screen"><div class="note">Загрузка…</div></section>`;
 
   try {
-    const projects = (await api("/api/Projects") || []).filter(p => !p.isArchived);
+    const projects = (await api("/api/Projects") || []).filter(p => !p.isArchived && hasRole(p, "tester"));
     const options = projects.length
       ? projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")
-      : `<option value="">Нет проектов, где вы участник</option>`;
+      : `<option value="">Нет проектов, где вы тестировщик</option>`;
     $main.innerHTML = `
       <section class="screen">
         <div class="screen-head">
@@ -190,7 +190,7 @@ export async function renderCreate() {
             <div>
               <div class="eyebrow">Основной сценарий</div>
               <h1>Создать тикет</h1>
-              <div class="sub">Актор: ${esc(role)}</div>
+              <div class="sub">Актор: Тестировщик</div>
             </div>
           </div>
         </div>

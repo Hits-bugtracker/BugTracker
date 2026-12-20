@@ -1,29 +1,24 @@
 import { state, isLoggedIn } from "./state.js";
 import { $main, $sidebar, $userPill, $appPage, $loginPage, $loginForm, $loginError, $registerSection, $loginSection } from "./dom.js";
-import { esc } from "./utils.js";
+import { esc, hasRole } from "./utils.js";
 import { api } from "./api.js";
 import { getMyProjectsCache, setMyProjectsCache, invalidateMyProjects } from "./my-projects.js";
 import { renderList, renderDevDashboard } from "./views/list.js";
 import { renderCreate, renderCreateProject } from "./views/create.js";
 import { renderDetail, renderReplan, renderReopen, renderProjectDetail } from "./views/detail.js";
 
-export function navItems() {
-  const role = state.user?.role;
-  if (role === "Тестировщик") return [
-    { href: "#/new", label: "Создать тикет", tag: "Основной" },
-    { href: "#/review", label: "Проверить решение", tag: "Основной" },
-    { href: "#/closed", label: "Реестр закрытых", tag: "Искл." },
-  ];
-  if (role === "Менеджер") return [
+export function navItems(projects) {
+  const isTester = projects.some(p => hasRole(p, "tester"));
+  const isLead = projects.some(p => hasRole(p, "lead"));
+  const isDeveloper = projects.some(p => hasRole(p, "developer"));
+  return [
     { href: "#/projects", label: "Вести проекты", tag: "Основной" },
-    { href: "#/new", label: "Создать тикет", tag: "Основной" },
-    { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
-    { href: "#/review", label: "Проверить решение", tag: "Основной" },
-  ];
-  if (role === "Разработчик") return [
-    { href: "#/work", label: "Мои тикеты", tag: "Основной" },
-  ];
-  return [{ href: "#/tickets", label: "Все тикеты", tag: null }];
+    isTester && { href: "#/new", label: "Создать тикет", tag: "Основной" },
+    isLead && { href: "#/planning", label: "Спланировать тикет", tag: "Основной" },
+    isDeveloper && { href: "#/work", label: "Мои тикеты", tag: "Основной" },
+    isTester && { href: "#/review", label: "Проверить решение", tag: "Основной" },
+    isTester && { href: "#/closed", label: "Реестр закрытых", tag: "Искл." },
+  ].filter(Boolean);
 }
 
 function renderProjectsSlot(projects) {
@@ -53,27 +48,26 @@ async function loadMyProjects() {
   const uid = Number(state.user?.userId);
   if (!uid) {
     invalidateMyProjects();
-    renderProjectsSlot([]);
-    return;
+    return [];
   }
   try {
-    // Кэш только своего userId; API — только проекты, где пользователь участник
     let projects = getMyProjectsCache(uid);
     if (!projects) {
       projects = await api("/api/Projects") || [];
       setMyProjectsCache(uid, projects);
     }
-    renderProjectsSlot(projects);
+    return projects;
   } catch {
-    renderProjectsSlot([]);
+    return [];
   }
 }
 
-export function renderNav() {
+export async function renderNav() {
+  const projects = await loadMyProjects();
   const current = location.hash || "";
   $sidebar.innerHTML =
     `<div class="side-label">Варианты использования</div>` +
-    navItems().map(it => {
+    navItems(projects).map(it => {
       const active = current === it.href || (it.href !== "#/" && current.startsWith(it.href + "/"));
       return `<a class="side-item${active ? " active" : ""}" href="${it.href}">
         <span class="dot"></span>
@@ -81,8 +75,8 @@ export function renderNav() {
         ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
       </a>`;
     }).join("") +
-    `<div id="side-projects"><div class="side-label" style="margin-top:14px;">Мои проекты</div><div class="side-empty">Загрузка…</div></div>`;
-  loadMyProjects();
+    `<div id="side-projects"></div>`;
+  renderProjectsSlot(projects);
 }
 
 export function showLogin() {
@@ -97,14 +91,9 @@ export function showLogin() {
 export function showApp() {
   $loginPage.hidden = true;
   $appPage.hidden = false;
-  $userPill.textContent = `${state.user.name} · ${state.user.role}`;
+  $userPill.textContent = state.user.name;
   renderNav();
-  if (!location.hash) {
-    const role = state.user.role;
-    location.hash = role === "Тестировщик" ? "#/new"
-      : role === "Менеджер" ? "#/planning"
-      : "#/work";
-  }
+  if (!location.hash) location.hash = "#/projects";
   renderRoute();
 }
 
@@ -117,24 +106,20 @@ export function parseHash() {
 export async function renderRoute() {
   if (!isLoggedIn()) { showLogin(); return; }
   const { path, params } = parseHash();
-  const role = state.user.role;
 
-  // Маршруты Менеджера
-  if (role === "Менеджер") {
-    if (path === "/planning") {
-      return renderList({
-        title: "Спланировать тикет",
-        crumb: "Спланировать тикет",
-        isManager: true,
-        initialTab: params.get("tab") || "to_plan",
-      });
-    }
-    if (path === "/projects") return renderList({ title: "Вести проекты", crumb: "Вести проекты", isProjects: true });
-    if (path === "/projects/new") return renderCreateProject();
-    if (path === "/deadlines") { location.hash = "#/planning?tab=overdue"; return; }
-    if (path.startsWith("/replan/")) return renderReplan(Number(path.split("/")[2]));
-    if (path === "/closed-bugs") { location.hash = "#/planning?tab=closed"; return; }
+  if (path === "/planning") {
+    return renderList({
+      title: "Спланировать тикет",
+      crumb: "Спланировать тикет",
+      isManager: true,
+      initialTab: params.get("tab") || "to_plan",
+    });
   }
+  if (path === "/projects") return renderList({ title: "Вести проекты", crumb: "Вести проекты", isProjects: true });
+  if (path === "/projects/new") return renderCreateProject();
+  if (path === "/deadlines") { location.hash = "#/planning?tab=overdue"; return; }
+  if (path.startsWith("/replan/")) return renderReplan(Number(path.split("/")[2]));
+  if (path === "/closed-bugs") { location.hash = "#/planning?tab=closed"; return; }
 
   // Маршруты Разработчика
   if (path === "/work") return renderDevDashboard();
