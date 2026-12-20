@@ -26,7 +26,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-bugtracker};Username=${POSTGRES_USER:-bugtracker};Password=$POSTGRES_PASSWORD}"
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-bugtracker};Username=${POSTGRES_USER:-bugtracker};Password=${POSTGRES_PASSWORD}"
       Jwt__Key: ${JWT_KEY:?JWT_KEY is required}
       Jwt__Issuer: ${JWT_ISSUER:-BugTracker}
     expose:
