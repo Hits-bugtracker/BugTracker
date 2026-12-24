@@ -209,6 +209,58 @@ namespace BugTracker.Migrations
                     b.ToTable("Tickets");
                 });
 
+            modelBuilder.Entity("BugTracker.Models.TicketAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int?>("TicketAuditLogId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UploadedById")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique();
+
+                    b.HasIndex("TicketAuditLogId");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("UploadedById");
+
+                    b.ToTable("TicketAttachments");
+                });
+
             modelBuilder.Entity("BugTracker.Models.TicketAuditLog", b =>
                 {
                     b.Property<int>("Id")
@@ -338,6 +390,31 @@ namespace BugTracker.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("BugTracker.Models.TicketAttachment", b =>
+                {
+                    b.HasOne("BugTracker.Models.TicketAuditLog", "AuditLog")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TicketAuditLogId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BugTracker.Models.Ticket", "Ticket")
+                        .WithMany("Files")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BugTracker.Models.User", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AuditLog");
+
+                    b.Navigation("Ticket");
+
+                    b.Navigation("UploadedBy");
+                });
+
             modelBuilder.Entity("BugTracker.Models.TicketAuditLog", b =>
                 {
                     b.HasOne("BugTracker.Models.User", "Actor")
@@ -367,7 +444,14 @@ namespace BugTracker.Migrations
                 {
                     b.Navigation("AuditLogs");
 
+                    b.Navigation("Files");
+
                     b.Navigation("Solutions");
+                });
+
+            modelBuilder.Entity("BugTracker.Models.TicketAuditLog", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("BugTracker.Models.User", b =>

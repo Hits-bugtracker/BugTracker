@@ -29,8 +29,11 @@ services:
       ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-bugtracker};Username=${POSTGRES_USER:-bugtracker};Password=${POSTGRES_PASSWORD}"
       Jwt__Key: ${JWT_KEY:?JWT_KEY is required}
       Jwt__Issuer: ${JWT_ISSUER:-BugTracker}
+      Attachments__StoragePath: /home/app/attachments
     expose:
       - "8080"
+    volumes:
+      - attachment_data:/home/app/attachments
 
   caddy:
     image: caddy:2-alpine
@@ -51,3 +54,4 @@ volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  attachment_data:

@@ -14,4 +14,6 @@ public class TicketAuditLog
     public string Action { get; set; } = string.Empty;
     public string Details { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public List<TicketAttachment> Attachments { get; set; } = new();
 }

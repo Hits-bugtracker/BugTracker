@@ -26,6 +26,7 @@ public class TicketDto
     public UserDto? Assignee { get; set; }
     public List<SolutionDto> Solutions { get; set; } = new();
     public List<TicketAuditLogDto> AuditLogs { get; set; } = new();
+    public List<TicketAttachmentDto> Files { get; set; } = new();
 }
 
 public class ProjectSummaryDto
@@ -60,4 +61,5 @@ public class TicketAuditLogDto
     public string Action { get; set; } = string.Empty;
     public string Details { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public List<TicketAttachmentDto> Attachments { get; set; } = new();
 }

@@ -19,6 +19,8 @@ ENV ASPNETCORE_URLS=http://+:8080
 
 EXPOSE 8080
 
+RUN mkdir -p /home/app/attachments && chown -R app:app /home/app
+
 USER app
 
 ENTRYPOINT ["dotnet", "BugTracker.dll"]

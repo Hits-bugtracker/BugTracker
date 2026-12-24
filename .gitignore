@@ -369,4 +369,5 @@ FodyWeavers.xsd
 # Uploaded ticket photos
 testsite/uploads/*
 !testsite/uploads/.gitkeep
+data/attachments/
 

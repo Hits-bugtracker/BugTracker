@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<Solution> Solutions { get; set; }
     public DbSet<ProjectMember> ProjectMembers { get; set; }
     public DbSet<TicketAuditLog> TicketAuditLogs { get; set; }
+    public DbSet<TicketAttachment> TicketAttachments { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,6 +63,22 @@ public class AppDbContext : DbContext
             e.HasOne(a => a.Actor).WithMany().HasForeignKey(a => a.ActorId)
                 .OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(a => a.TicketId);
+        });
+
+        modelBuilder.Entity<TicketAttachment>(e =>
+        {
+            e.HasOne(a => a.Ticket).WithMany(t => t.Files).HasForeignKey(a => a.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(a => a.AuditLog).WithMany(a => a.Attachments).HasForeignKey(a => a.TicketAuditLogId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(a => a.UploadedBy).WithMany().HasForeignKey(a => a.UploadedById)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.Property(a => a.OriginalFileName).HasMaxLength(255);
+            e.Property(a => a.StoredFileName).HasMaxLength(255);
+            e.Property(a => a.ContentType).HasMaxLength(100);
+            e.HasIndex(a => a.StoredFileName).IsUnique();
+            e.HasIndex(a => a.TicketId);
+            e.HasIndex(a => a.TicketAuditLogId);
         });
     }
 }

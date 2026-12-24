@@ -19,18 +19,18 @@ public class TicketsController : ControllerBase
         "Low", "Normal", "High", "Urgent", "Medium"
     };
 
-    private static readonly HashSet<string> PhotoContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"
-    };
-
     private readonly AppDbContext _context;
     private readonly IProjectAccessService _projectAccess;
+    private readonly IAttachmentStorage _attachmentStorage;
 
-    public TicketsController(AppDbContext context, IProjectAccessService projectAccess)
+    public TicketsController(
+        AppDbContext context,
+        IProjectAccessService projectAccess,
+        IAttachmentStorage attachmentStorage)
     {
         _context = context;
         _projectAccess = projectAccess;
+        _attachmentStorage = attachmentStorage;
     }
 
     private int? CurrentUserId()
@@ -64,7 +64,9 @@ public class TicketsController : ControllerBase
 
     private IQueryable<Ticket> TicketDetailQuery() =>
         TicketListQuery()
-            .Include(t => t.AuditLogs).ThenInclude(a => a.Actor);
+            .Include(t => t.Files)
+            .Include(t => t.AuditLogs).ThenInclude(a => a.Actor)
+            .Include(t => t.AuditLogs).ThenInclude(a => a.Attachments);
 
     private Task<Ticket> LoadTicketDetailsAsync(int id) =>
         TicketDetailQuery().AsSplitQuery().FirstAsync(t => t.Id == id);
@@ -111,7 +113,7 @@ public class TicketsController : ControllerBase
     }
 
     [HttpPost]
-    [RequestSizeLimit(5_000_000)]
+    [RequestSizeLimit(25_000_000)]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<TicketDto>> CreateTicket([FromForm] CreateTicketDto dto)
     {
@@ -132,24 +134,12 @@ public class TicketsController : ControllerBase
         if (!await _projectAccess.HasRoleAsync(dto.ProjectId, authorId, ProjectRole.Tester))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль тестировщика в этом проекте." });
 
-        string attachments = "";
-        if (dto.Photo is { Length: > 0 })
-        {
-            var contentType = string.IsNullOrWhiteSpace(dto.Photo.ContentType)
-                ? "image/png"
-                : dto.Photo.ContentType;
-
-            if (!PhotoContentTypes.Contains(contentType))
-                return BadRequest(new { message = "Можно прикрепить только изображение (jpg, png, gif, webp)." });
-
-            if (dto.Photo.Length > 4_000_000)
-                return BadRequest(new { message = "Размер фото не больше 4 МБ." });
-
-            await using var ms = new MemoryStream();
-            await dto.Photo.CopyToAsync(ms);
-            var base64 = Convert.ToBase64String(ms.ToArray());
-            attachments = $"data:{contentType};base64,{base64}";
-        }
+        var files = dto.Files.ToList();
+        if (dto.Photo is not null)
+            files.Add(dto.Photo);
+        var validationError = AttachmentFilePolicy.Validate(files);
+        if (validationError is not null)
+            return BadRequest(new { message = validationError });
 
         var description = dto.Description.Trim();
         var title = string.IsNullOrWhiteSpace(dto.Title)
@@ -167,7 +157,6 @@ public class TicketsController : ControllerBase
             Environment = dto.Environment?.Trim() ?? "",
             Severity = string.IsNullOrWhiteSpace(dto.Severity) ? "Low" : dto.Severity.Trim(),
             ProjectId = dto.ProjectId,
-            Attachments = attachments,
             Status = "Created",
             AuthorId = authorId
         };
@@ -175,12 +164,35 @@ public class TicketsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto.Priority) && Priorities.Contains(dto.Priority))
             ticket.Priority = NormalizePriority(dto.Priority);
 
-        _context.Tickets.Add(ticket);
-        await _context.SaveChangesAsync();
+        var savedFiles = new List<TicketAttachment>();
+        try
+        {
+            await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        AddAudit(ticket.Id, "Created",
-            string.IsNullOrEmpty(attachments) ? "Тикет создан" : "Тикет создан (с фото)");
-        await _context.SaveChangesAsync();
+                _context.Tickets.Add(ticket);
+                var audit = new TicketAuditLog
+                {
+                    Ticket = ticket,
+                    ActorId = authorId,
+                    Action = "Created",
+                    Details = files.Count == 0 ? "Тикет создан" : $"Тикет создан (файлов: {files.Count})",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.TicketAuditLogs.Add(audit);
+                await _context.SaveChangesAsync();
+
+                await SaveAttachmentsAsync(files, ticket.Id, audit.Id, authorId, savedFiles);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
+        }
+        catch
+        {
+            await DeleteSavedFilesAsync(savedFiles);
+            throw;
+        }
 
         var created = await LoadTicketDetailsAsync(ticket.Id);
         return Ok(created.ToDto(true));
@@ -288,7 +300,9 @@ public class TicketsController : ControllerBase
     }
 
     [HttpPost("{id}/review")]
-    public async Task<ActionResult<TicketDto>> ReviewTicket(int id, [FromBody] ReviewTicketDto dto)
+    [RequestSizeLimit(25_000_000)]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<TicketDto>> ReviewTicket(int id, [FromForm] ReviewTicketDto dto)
     {
         var uid = CurrentUserId();
         if (uid is null) return Unauthorized();
@@ -300,23 +314,47 @@ public class TicketsController : ControllerBase
 
         if (ticket.Status != "OnReview")
             return BadRequest("Проверка возможна только для тикета в статусе OnReview.");
+        if (!dto.IsAccepted && string.IsNullOrWhiteSpace(dto.Comment))
+            return BadRequest("При возврате на доработку необходимо указать причину.");
 
-        if (dto.IsAccepted)
+        var validationError = AttachmentFilePolicy.Validate(dto.Files);
+        if (validationError is not null)
+            return BadRequest(new { message = validationError });
+
+        var action = dto.IsAccepted ? "Closed" : "Reworked";
+        var details = dto.IsAccepted
+            ? string.IsNullOrWhiteSpace(dto.Comment) ? "Тикет закрыт" : $"Тикет закрыт: {dto.Comment}"
+            : $"Возврат на доработку: {dto.Comment}";
+        var savedFiles = new List<TicketAttachment>();
+
+        try
         {
-            ticket.Status = "Closed";
-            AddAudit(ticket.Id, "Closed",
-                string.IsNullOrWhiteSpace(dto.Comment) ? "Тикет закрыт" : $"Тикет закрыт: {dto.Comment}");
+            await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+
+                ticket.Status = dto.IsAccepted ? "Closed" : "Rework";
+                var audit = new TicketAuditLog
+                {
+                    TicketId = ticket.Id,
+                    ActorId = uid,
+                    Action = action,
+                    Details = details,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.TicketAuditLogs.Add(audit);
+                await _context.SaveChangesAsync();
+
+                await SaveAttachmentsAsync(dto.Files, ticket.Id, audit.Id, uid.Value, savedFiles);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            });
         }
-        else
+        catch
         {
-            if (string.IsNullOrWhiteSpace(dto.Comment))
-                return BadRequest("При возврате на доработку необходимо указать причину.");
-
-            ticket.Status = "Rework";
-            AddAudit(ticket.Id, "Reworked", $"Возврат на доработку: {dto.Comment}");
+            await DeleteSavedFilesAsync(savedFiles);
+            throw;
         }
-
-        await _context.SaveChangesAsync();
 
         var updated = await LoadTicketDetailsAsync(ticket.Id);
         return Ok(updated.ToDto(true));
@@ -369,6 +407,37 @@ public class TicketsController : ControllerBase
 
         var updated = await LoadTicketDetailsAsync(ticket.Id);
         return Ok(updated.ToDto(true));
+    }
+
+    private async Task SaveAttachmentsAsync(
+        IEnumerable<IFormFile> files,
+        int ticketId,
+        int auditLogId,
+        int authorId,
+        List<TicketAttachment> savedFiles)
+    {
+        foreach (var file in files)
+        {
+            var attachment = await _attachmentStorage.SaveAsync(file);
+            attachment.TicketId = ticketId;
+            attachment.TicketAuditLogId = auditLogId;
+            attachment.UploadedById = authorId;
+            _context.TicketAttachments.Add(attachment);
+            savedFiles.Add(attachment);
+        }
+    }
+
+    private async Task DeleteSavedFilesAsync(IEnumerable<TicketAttachment> files)
+    {
+        foreach (var file in files)
+        {
+            try
+            {
+                await _attachmentStorage.DeleteAsync(file.StoredFileName);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static string NormalizePriority(string priority) =>
