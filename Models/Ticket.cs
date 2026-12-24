@@ -38,4 +38,5 @@ public class Ticket
 
     public List<Solution> Solutions { get; set; } = new();
     public List<TicketAuditLog> AuditLogs { get; set; } = new();
+    public List<TicketAttachment> Files { get; set; } = new();
 }
