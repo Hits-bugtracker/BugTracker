@@ -119,6 +119,8 @@ public class TicketsController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(dto.Description))
             return BadRequest(new { message = "Описание обязательно." });
+        if (!string.IsNullOrWhiteSpace(dto.Title) && dto.Title.Trim().Length > 80)
+            return BadRequest(new { message = "Название должно быть не длиннее 80 символов." });
         if (dto.ProjectId <= 0)
             return BadRequest(new { message = "Выберите проект." });
 
