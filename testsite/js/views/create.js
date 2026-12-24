@@ -236,7 +236,7 @@ export async function renderCreate() {
               </div>
               <div class="field">
                 <label>Ожидаемый результат <span class="opt">опц.</span></label>
-                <input type="text" name="expectedResult" placeholder="Что должно было произойти">
+                <textarea name="expectedResult" placeholder="Что должно было произойти"></textarea>
               </div>
               <div class="field">
                 <label>Критичность</label>
