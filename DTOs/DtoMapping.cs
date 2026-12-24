@@ -68,6 +68,16 @@ public static class DtoMapping
         Author = solution.Author?.ToDto()
     };
 
+    public static TicketAttachmentDto ToDto(this TicketAttachment attachment) => new()
+    {
+        Id = attachment.Id,
+        FileName = attachment.OriginalFileName,
+        ContentType = attachment.ContentType,
+        Size = attachment.Size,
+        CreatedAt = attachment.CreatedAt,
+        DownloadUrl = $"/api/Attachments/{attachment.Id}"
+    };
+
     public static TicketAuditLogDto ToDto(this TicketAuditLog log) => new()
     {
         Id = log.Id,
@@ -113,7 +123,10 @@ public static class DtoMapping
             Solutions = ticket.Solutions.Select(s => s.ToDto()).ToList(),
             AuditLogs = includeDetails
                 ? ticket.AuditLogs.OrderByDescending(a => a.CreatedAt).Select(a => a.ToDto()).ToList()
-                : new List<TicketAuditLogDto>()
+                : new List<TicketAuditLogDto>(),
+            Files = includeDetails
+                ? ticket.Files.Select(f => f.ToDto()).ToList()
+                : new List<TicketAttachmentDto>()
         };
     }
 }

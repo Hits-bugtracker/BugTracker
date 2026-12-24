@@ -26,6 +26,7 @@ public class TicketDto
     public UserDto? Assignee { get; set; }
     public List<SolutionDto> Solutions { get; set; } = new();
     public List<TicketAuditLogDto> AuditLogs { get; set; } = new();
+    public List<TicketAttachmentDto> Files { get; set; } = new();
 }
 
 public class ProjectSummaryDto
