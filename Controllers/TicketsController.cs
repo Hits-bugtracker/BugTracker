@@ -252,6 +252,8 @@ public class TicketsController : ControllerBase
         if (ticket == null) return NotFound("Тикет не найден.");
         if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Developer))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль разработчика в этом проекте." });
+        if (ticket.AssigneeId != uid.Value)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Действие доступно только назначенному исполнителю." });
 
         if (ticket.Status != "Assigned")
             return BadRequest("В работу можно взять только тикет в статусе Assigned.");
@@ -274,6 +276,8 @@ public class TicketsController : ControllerBase
         if (ticket == null) return NotFound("Тикет не найден.");
         if (!await _projectAccess.HasRoleAsync(ticket.ProjectId, uid.Value, ProjectRole.Developer))
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Требуется роль разработчика в этом проекте." });
+        if (ticket.AssigneeId != uid.Value)
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Действие доступно только назначенному исполнителю." });
 
         if (ticket.Status is not ("Assigned" or "InProgress" or "Rework"))
             return BadRequest("Решение можно добавить только для тикета в статусе Assigned, InProgress или Rework.");

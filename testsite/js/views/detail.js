@@ -332,7 +332,8 @@ export async function renderDetail(id) {
   const isDeveloper = hasRole(project, "developer");
 
   const canPlan = isLead && t.status !== "OnReview" && t.status !== "Closed";
-  const canFix = isDeveloper && ["Assigned", "InProgress", "Rework"].includes(t.status);
+  const isAssignedToMe = Number(t.assigneeId) === Number(state.user?.userId);
+  const canFix = isDeveloper && isAssignedToMe && ["Assigned", "InProgress", "Rework"].includes(t.status);
   const canReview = isTester && t.status === "OnReview";
   const canReopen = (isLead || isTester) && t.status === "Closed";
 
