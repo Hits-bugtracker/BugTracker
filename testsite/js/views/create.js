@@ -212,6 +212,10 @@ export async function renderCreate() {
                 <input type="text" id="ticket-project-link" readonly tabindex="-1" value="—">
               </div>
               <div class="field">
+                <label>Название <span class="req">*</span></label>
+                <input type="text" name="title" required maxlength="80" placeholder="Коротко, в чём баг">
+              </div>
+              <div class="field">
                 <label>Описание проблемы <span class="req">*</span></label>
                 <textarea name="description" required placeholder="Что пошло не так"></textarea>
               </div>
@@ -280,12 +284,12 @@ export async function renderCreate() {
       e.preventDefault();
       statusBox.hidden = true;
       const fd = new FormData(form);
+      const title = (fd.get("title") || "").toString().trim();
       const description = (fd.get("description") || "").toString().trim();
-      if (!description) return;
+      if (!title || !description) return;
 
       const body = new FormData();
-      // title = первая строка description (для списков/поиска). В карточке бага title отдельно не показывают.
-      body.append("title", description.split(/\r?\n/).map(s => s.trim()).find(Boolean)?.slice(0, 80) || "Без заголовка");
+      body.append("title", title);
       body.append("description", description);
       body.append("stepsToReproduce", (fd.get("stepsToReproduce") || "").toString().trim());
       body.append("expectedResult", (fd.get("expectedResult") || "").toString().trim());
