@@ -27,9 +27,13 @@ services:
       ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=bugtracker;Username=bugtracker;Password=bugtracker-local-password"
       Jwt__Key: "local-only-jwt-key-0123456789-0123456789-0123456789"
       Jwt__Issuer: "BugTracker"
+      Attachments__StoragePath: /home/app/attachments
     ports:
       - "127.0.0.1:${BUGTRACKER_PORT:-8080}:8080"
+    volumes:
+      - attachment_data:/home/app/attachments
 
 volumes:
-       postgres_data:
+  postgres_data:
+  attachment_data:
     
