@@ -86,7 +86,8 @@ public static class DtoMapping
         Actor = log.Actor?.ToDto(),
         Action = log.Action,
         Details = log.Details,
-        CreatedAt = log.CreatedAt
+        CreatedAt = log.CreatedAt,
+        Attachments = log.Attachments.Select(a => a.ToDto()).ToList()
     };
 
     public static TicketDto ToDto(this Ticket ticket, bool includeDetails)

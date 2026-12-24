@@ -61,4 +61,5 @@ public class TicketAuditLogDto
     public string Action { get; set; } = string.Empty;
     public string Details { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public List<TicketAttachmentDto> Attachments { get; set; } = new();
 }

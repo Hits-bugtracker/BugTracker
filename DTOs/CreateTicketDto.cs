@@ -19,6 +19,8 @@ public class CreateTicketDto
     [BindingBehavior(BindingBehavior.Optional)]
     public int ProjectId { get; set; }
 
-    /// <summary>Опциональное фото/скриншот к тикету.</summary>
+    /// <summary>Старое поле для совместимости с предыдущей версией frontend.</summary>
     public IFormFile? Photo { get; set; }
+
+    public List<IFormFile> Files { get; set; } = new();
 }
