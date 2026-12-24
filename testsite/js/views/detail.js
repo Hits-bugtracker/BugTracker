@@ -1,10 +1,11 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
-import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugDetailsHtml, hasRole } from "../utils.js";
+import { esc, fmtDate, fmtId, statusEl, prioEl, formatMembersHtml, ticketBugDetailsHtml, attachmentListHtml, hasRole } from "../utils.js";
 import { STATUS_LABELS, SEVERITY_LABELS } from "../config.js";
 import { invalidateMyProjects } from "../my-projects.js";
 import { memberPickHtml, readMembers } from "./create.js";
+import { filePickerHtml, initFilePicker, loadAttachmentImages, bindAttachmentDownloads } from "../attachments.js";
 
 const severityBadge = s => s
   ? `<span class="prio ${s === "High" ? "high" : s === "Medium" ? "medium" : "low"}">${esc(SEVERITY_LABELS[s] || s)}</span>`
@@ -382,6 +383,15 @@ export async function renderDetail(id) {
               <div class="k">Релиз</div><div class="v">${esc(s.release || "—")}</div>
             </div>
           </div>` : ""}
+          ${t.auditLogs?.length ? `
+          <div class="card">
+            <div class="card-head"><h3>История тикета</h3><span class="meta">${t.auditLogs.length}</span></div>
+            ${t.auditLogs.map(log => `<div class="audit-entry">
+              <div class="audit-entry__meta">${esc(log.actor?.name || "Система")} · ${fmtDate(log.createdAt)}</div>
+              <div class="audit-entry__details">${esc(log.details || log.action)}</div>
+              ${attachmentListHtml(log.attachments)}
+            </div>`).join("")}
+          </div>` : ""}
           ${canFix ? `
           <div class="card">
             <div class="card-head"><h3>Репозиторий проекта</h3></div>
@@ -492,6 +502,10 @@ export async function renderDetail(id) {
                 <label>Комментарий <span class="req">*</span></label>
                 <textarea name="comment" required placeholder="Что не исправлено"></textarea>
               </div>
+              <div class="field">
+                <label>Скриншоты и логи <span class="opt">опц., до 10 файлов</span></label>
+                ${filePickerHtml()}
+              </div>
               <div class="form-actions" style="border:none;padding-top:4px;">
                 <button class="btn btn-danger" type="submit">На доработку</button>
               </div>
@@ -596,11 +610,15 @@ export async function renderDetail(id) {
     }
   });
 
+  loadAttachmentImages($main);
+  bindAttachmentDownloads($main);
+
   if (!canReview) return;
 
   const acceptForm = $main.querySelector("#review-accept-form");
   const reworkForm = $main.querySelector("#review-rework-form");
   const statusBox = $main.querySelector("#review-status");
+  const reworkPicker = initFilePicker(reworkForm.querySelector(".js-file-picker"));
 
   $main.querySelectorAll('input[name="verdict"]').forEach(el => {
     el.addEventListener("change", () => {
@@ -610,12 +628,16 @@ export async function renderDetail(id) {
     });
   });
 
-  const sendReview = async (isAccepted, comment) => {
+  const sendReview = async (isAccepted, comment, files = []) => {
     statusBox.hidden = true;
+    const body = new FormData();
+    body.append("isAccepted", String(isAccepted));
+    body.append("comment", comment);
+    files.forEach(file => body.append("files", file, file.name));
     try {
       await api(`/api/Tickets/${t.id}/review`, {
         method: "POST",
-        body: JSON.stringify({ isAccepted, comment }),
+        body,
       });
       location.hash = "#/review";
     } catch (err) {
@@ -634,7 +656,7 @@ export async function renderDetail(id) {
     e.preventDefault();
     const comment = (new FormData(reworkForm).get("comment") || "").toString().trim();
     if (!comment) return;
-    await sendReview(false, comment);
+    await sendReview(false, comment, reworkPicker.getFiles());
   });
 }
 

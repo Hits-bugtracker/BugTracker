@@ -3,6 +3,7 @@ import { state } from "../state.js";
 import { $main, $crumb } from "../dom.js";
 import { esc, fmtId, hasRole } from "../utils.js";
 import { invalidateMyProjects } from "../my-projects.js";
+import { filePickerHtml, initFilePicker } from "../attachments.js";
 
 const ROLE_GROUPS = [
   { role: "lead", title: "Лид" },
@@ -242,15 +243,9 @@ export async function renderCreate() {
                 </div>
               </div>
               <div class="field">
-                <label>Фото / скриншот <span class="opt">опц.</span></label>
-                <div class="file-pick">
-                  <input class="file-pick__input" type="file" name="photo" accept="image/jpeg,image/png,image/gif,image/webp" hidden style="display:none">
-                  <button class="btn btn-sm file-pick__btn" type="button">Выбрать файл</button>
-                  <span class="file-pick__name">Файл не выбран</span>
-                </div>
-                <div id="photo-preview" class="media-preview" hidden>
-                  <img alt="Превью">
-                </div>
+                <label>Скриншоты и логи <span class="opt">опц., до 10 файлов</span></label>
+                ${filePickerHtml()}
+                <div class="hint">JPG, PNG, GIF, WEBP, TXT, LOG; до 4 МБ каждый, до 20 МБ суммарно.</div>
               </div>
             </div>
           </div>
@@ -268,11 +263,7 @@ export async function renderCreate() {
     const projectSelect = form.querySelector('select[name="projectId"]');
     const repoBox = $main.querySelector("#ticket-project-repo");
     const linkBox = $main.querySelector("#ticket-project-link");
-    const photoInput = form.querySelector('input[name="photo"]');
-    const pickBtn = form.querySelector(".file-pick__btn");
-    const pickName = form.querySelector(".file-pick__name");
-    const previewBox = $main.querySelector("#photo-preview");
-    const previewImg = previewBox.querySelector("img");
+    const filePicker = initFilePicker(form.querySelector(".js-file-picker"));
 
     const renderProjectLinks = () => {
       const p = projects.find(x => String(x.id) === String(projectSelect.value));
@@ -284,33 +275,6 @@ export async function renderCreate() {
     projectSelect.addEventListener("change", renderProjectLinks);
     projectSelect.addEventListener("input", renderProjectLinks);
     renderProjectLinks();
-
-    pickBtn.addEventListener("click", () => photoInput.click());
-    photoInput.addEventListener("change", () => {
-      const file = photoInput.files?.[0];
-      if (!file) {
-        pickName.textContent = "Файл не выбран";
-        pickName.classList.remove("is-set");
-        previewBox.hidden = true;
-        previewImg.removeAttribute("src");
-        return;
-      }
-      if (file.size > 4 * 1024 * 1024) {
-        statusBox.hidden = false;
-        statusBox.className = "note err";
-        statusBox.textContent = "Фото больше 4 МБ — выберите файл поменьше.";
-        photoInput.value = "";
-        pickName.textContent = "Файл не выбран";
-        pickName.classList.remove("is-set");
-        previewBox.hidden = true;
-        return;
-      }
-      pickName.textContent = file.name;
-      pickName.classList.add("is-set");
-      previewImg.src = URL.createObjectURL(file);
-      previewBox.hidden = false;
-      statusBox.hidden = true;
-    });
 
     form.addEventListener("submit", async e => {
       e.preventDefault();
@@ -330,11 +294,7 @@ export async function renderCreate() {
       body.append("severity", (fd.get("severity") || "Low").toString());
       body.append("priority", (fd.get("priority") || "").toString());
       body.append("projectId", String(Number(fd.get("projectId"))));
-      const photo = photoInput.files?.[0];
-      if (photo) {
-        const ext = (photo.name.match(/\.[a-zA-Z0-9]+$/) || [".png"])[0].toLowerCase();
-        body.append("photo", photo, `screenshot${ext}`);
-      }
+      filePicker.getFiles().forEach(file => body.append("files", file, file.name));
 
       const btn = form.querySelector('button[type="submit"]');
       btn.disabled = true; btn.textContent = "Сохранение…";
@@ -344,10 +304,7 @@ export async function renderCreate() {
         statusBox.className = "note ok";
         statusBox.textContent = `Тикет ${fmtId(created.id)} создан в статусе «Создан».`;
         form.reset();
-        pickName.textContent = "Файл не выбран";
-        pickName.classList.remove("is-set");
-        previewBox.hidden = true;
-        previewImg.removeAttribute("src");
+        filePicker.reset();
         renderProjectLinks();
       } catch (err) {
         statusBox.hidden = false;

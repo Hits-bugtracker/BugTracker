@@ -36,7 +36,7 @@ public class LocalAttachmentStorage : IAttachmentStorage
         {
             OriginalFileName = originalFileName,
             StoredFileName = storedFileName,
-            ContentType = file.ContentType,
+            ContentType = AttachmentFilePolicy.GetContentType(file),
             Size = file.Length,
             CreatedAt = DateTime.UtcNow
         };

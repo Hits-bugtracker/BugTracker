@@ -38,10 +38,34 @@ public static class AttachmentFilePolicy
             var extension = Path.GetExtension(fileName);
             if (!AllowedTypes.TryGetValue(extension, out var contentTypes))
                 return $"Файл «{fileName}» имеет неподдерживаемый формат.";
-            if (!contentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+            var isTextFile = extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".log", StringComparison.OrdinalIgnoreCase);
+            if (!isTextFile
+                && !string.IsNullOrWhiteSpace(file.ContentType)
+                && !contentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+            {
                 return $"Файл «{fileName}» имеет неподдерживаемый MIME-тип.";
+            }
         }
 
         return null;
+    }
+
+    public static string GetContentType(IFormFile file)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (extension is ".txt" or ".log")
+            return "text/plain";
+        if (!string.IsNullOrWhiteSpace(file.ContentType))
+            return file.ContentType;
+
+        return extension switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".gif" => "image/gif",
+            ".webp" => "image/webp",
+            _ => "application/octet-stream"
+        };
     }
 }

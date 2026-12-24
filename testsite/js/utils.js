@@ -31,7 +31,18 @@ function ticketBlock(label, body, pre = false) {
     <div style="font-size:12.5px;line-height:1.6;color:var(--ink-2);${pre ? "white-space:pre-wrap;" : ""}">${esc(text)}</div>`;
 }
 
-/** Полное содержимое бага: описание, шаги, ожидание/факт, окружение, фото. */
+export function attachmentListHtml(files) {
+  if (!Array.isArray(files) || files.length === 0) return "";
+  return `<div class="attachment-list">${files.map(file => {
+    const isImage = String(file.contentType || "").startsWith("image/");
+    return `<div class="attachment-list__item">
+      <a href="${esc(file.downloadUrl)}" data-attachment-url="${esc(file.downloadUrl)}" data-file-name="${esc(file.fileName)}">${esc(file.fileName)}</a>
+      ${isImage ? `<img data-attachment-url="${esc(file.downloadUrl)}" alt="${esc(file.fileName)}" hidden>` : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+
+/** Полное содержимое бага: описание, шаги, ожидание/факт, окружение, вложения. */
 export function ticketBugDetailsHtml(t) {
   const att = String(t?.attachments || "").trim();
   const photo = att && att !== "embedded"
@@ -41,6 +52,11 @@ export function ticketBugDetailsHtml(t) {
     : (att === "embedded"
       ? `<div class="divider"></div><div class="note">К тикету приложено фото.</div>`
       : "");
+  const files = Array.isArray(t?.files) && t.files.length
+    ? `<div class="divider"></div>
+      <div style="font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-4);margin-bottom:6px;">Файлы</div>
+      ${attachmentListHtml(t.files)}`
+    : "";
 
   return [
     ticketBugBodyHtml(t),
@@ -49,6 +65,7 @@ export function ticketBugDetailsHtml(t) {
     ticketBlock("Фактический результат", t?.actualResult),
     ticketBlock("Окружение", t?.environment),
     photo,
+    files,
   ].join("");
 }
 
